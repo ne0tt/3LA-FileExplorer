@@ -432,9 +432,6 @@ ApplicationWindow {
         if (pane) pane.setViewMode(m)
     }
 
-    // Decrypted files to open once their job finishes.
-    property var openAfterDecrypt: []
-
     function encryptPaths(paths) {
         passwordDlg.ask({
             encrypting: true,
@@ -444,16 +441,13 @@ ApplicationWindow {
         })
     }
 
-    function decryptPaths(paths, openAfter, error) {
+    function decryptPaths(paths, error) {
         passwordDlg.ask({
             encrypting: false,
             error: error || "",
             title: paths.length === 1 ? "Unlock" : "Unlock " + paths.length + " items",
             subject: paths.length === 1 ? Sys.basename(paths[0]) : "",
-            onAccept: pw => {
-                win.openAfterDecrypt = openAfter ? paths : []
-                FileOps.decrypt(paths, pw)
-            }
+            onAccept: pw => FileOps.decrypt(paths, pw)
         })
     }
 
@@ -468,15 +462,9 @@ ApplicationWindow {
             errorDlg.ask({ header: "ERROR", tag: "ATTENTION", danger: true, cancelText: "", title: "Operation incomplete", message: "Some items could not be processed:", detail: message, acceptText: "Close" })
         }
         function onPasswordRejected(paths) {
-            const reopen = win.openAfterDecrypt.length > 0
-            win.decryptPaths(paths, reopen, "Wrong password, try again")
+            win.decryptPaths(paths, "Wrong password, try again")
         }
         function onFinished(created) {
-            if (FileOps.kind === "decrypt" && win.openAfterDecrypt.length) {
-                const files = created.filter(p => !win.isDirPath(p))
-                win.openAfterDecrypt = []
-                if (files.length) win.reportError(Sys.openPaths(files))
-            }
             if (win.pane && created.length && created.every(p => Sys.parent(p) === win.pane.path))
                 win.pane.pendingSelectPaths = created
             // Show the outcome now rather than after the folder watcher's
@@ -1001,8 +989,8 @@ ApplicationWindow {
                         onAccessDenied: p => win.dialog("AccessDeniedDialog").show(p, true)
                         onPreviewRequested: p => win.dialog("PreviewDialog").show(win.pane, p)
                         onTransferRequested: (move, paths, target) => win.transfer(move, paths, target)
-                        onDecryptRequested: paths => win.decryptPaths(paths, true)
-                        onLockedFolderOpened: p => win.decryptPaths([p], false)
+                        onDecryptRequested: paths => win.decryptPaths(paths)
+                        onLockedFolderOpened: p => win.decryptPaths([p])
                         onAuthRequired: (uri, host, message) => win.dialog("NetworkAuthDialog").ask(uri, host, message, () => navigate(uri))
                     }
                 }
@@ -1165,7 +1153,7 @@ ApplicationWindow {
             text: "Decrypt…"
             icon.name: G.unlock
             visible: itemMenu.allSealed && !win.readOnly
-            onTriggered: win.decryptPaths(itemMenu.paths, false)
+            onTriggered: win.decryptPaths(itemMenu.paths)
         }
         TMenuSeparator { visible: !win.readOnly }
         TMenuItem { action: actCut }
@@ -1249,7 +1237,7 @@ ApplicationWindow {
             text: "Unlock This Folder…"
             icon.name: G.unlock
             visible: !win.readOnly && !!win.pane && win.pane.model.locked
-            onTriggered: win.decryptPaths([win.pane.path], false)
+            onTriggered: win.decryptPaths([win.pane.path])
         }
         TMenuItem { action: actProperties; visible: !win.readOnly }
         TMenuSeparator { visible: win.inTrash }

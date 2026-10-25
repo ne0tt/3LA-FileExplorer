@@ -32,6 +32,7 @@ Optional:
 | `gvfs-smb` | mounting SMB shares |
 | `libsecret` | saving SMB passwords in the keyring (`secret-tool`) |
 | `ffmpeg` | video thumbnails |
+| `qt6-webengine` | PDF preview (ships Qt's PDF image plugin) |
 | `matugen` | live theming (a built-in dark palette is used otherwise) |
 
 Developed and tested on Arch Linux with Qt 6.12; other distributions should
@@ -131,7 +132,8 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
   updates when folders change
 - View mode, sort order and zoom remembered per folder
 - Picture and video thumbnails (freedesktop thumbnail cache first, then a
-  direct decode or ffmpeg frame grab); Space opens a quick preview
+  direct decode or ffmpeg frame grab); Space opens a quick preview of
+  pictures, videos and PDFs
 
 **File operations**
 - Copy / cut / paste that interoperates with Thunar, Nautilus and Dolphin

@@ -3,15 +3,17 @@ import QtQuick.Controls
 import QtMultimedia
 import ThreeLA.FileExplorer
 
-// Space-bar quick look for pictures and videos, framed like the dialogs.
-// Left/Right step through the folder's other pictures and videos.
+// Space-bar quick look for pictures, videos and PDFs, framed like the dialogs.
+// Left/Right step through the folder's other previewable files; PDF pages
+// scroll vertically (Page Up/Down) and render through Qt's PDF image plugin.
 Popup {
     id: d
 
-    property var items: []          // [{ path, name, video }]
+    property var items: []          // [{ path, name, video, pdf }]
     property int index: -1
     readonly property var current: index >= 0 && index < items.length ? items[index] : null
     readonly property bool isVideo: !!current && current.video
+    readonly property bool isPdf: !!current && current.pdf
 
     function show(pane, path) {
         // One call for the whole list instead of three per row.
@@ -59,7 +61,7 @@ Popup {
     background: SpxCard {
         id: card
         header: "PREVIEW"
-        tag: d.isVideo ? "VIDEO" : "IMAGE"
+        tag: d.isVideo ? "VIDEO" : d.isPdf ? "PDF" : "IMAGE"
     }
 
     contentItem: FocusScope {
@@ -81,6 +83,12 @@ Popup {
             case Qt.Key_Right:
             case Qt.Key_Down:
                 d.step(1)
+                break
+            case Qt.Key_PageUp:
+            case Qt.Key_PageDown:
+                if (!d.isPdf) return
+                pages.positionViewAtIndex(Math.max(0, Math.min(pages.count - 1,
+                    pages.page + (event.key === Qt.Key_PageDown ? 1 : -1))), ListView.Beginning)
                 break
             case Qt.Key_Home:
                 d.index = 0
@@ -108,6 +116,11 @@ Popup {
             }
             TText {
                 text: (d.index + 1) + " / " + d.items.length
+                color: Theme.textFaint
+            }
+            TText {
+                visible: d.isPdf && pages.count > 0
+                text: "page " + (pages.page + 1) + " of " + pages.count
                 color: Theme.textFaint
             }
         }
@@ -141,8 +154,8 @@ Popup {
             AnimatedImage {
                 id: picture
                 anchors.fill: parent
-                visible: !d.isVideo
-                source: d.current && !d.isVideo ? Sys.toUri(d.current.path) : ""
+                visible: !d.isVideo && !d.isPdf
+                source: d.current && !d.isVideo && !d.isPdf ? Sys.toUri(d.current.path) : ""
                 // Never upscale small pictures past their own size.
                 fillMode: implicitWidth <= stage.width && implicitHeight <= stage.height ? Image.Pad : Image.PreserveAspectFit
                 asynchronous: true
@@ -154,9 +167,65 @@ Popup {
             }
             TText {
                 anchors.centerIn: parent
-                visible: !d.isVideo && picture.status === Image.Error
-                text: "Cannot display this image"
+                visible: (!d.isVideo && !d.isPdf && picture.status === Image.Error) || (d.isPdf && pdfProbe.status === Image.Error)
+                text: d.isPdf ? "Cannot display this PDF" : "Cannot display this image"
                 color: Theme.danger
+            }
+
+            // Loads page 1 at a token size just to learn the page count
+            // (frameCount) and the first page's aspect ratio.
+            Image {
+                id: pdfProbe
+                visible: false
+                source: d.isPdf ? Sys.toUri(d.current.path) : ""
+                asynchronous: true
+                cache: false
+                sourceSize.width: 64
+            }
+
+            ListView {
+                id: pages
+                // Page under the top of the viewport.
+                readonly property int page: Math.max(0, indexAt(width / 2, contentY + 1))
+                readonly property real aspect: pdfProbe.implicitWidth > 0 ? pdfProbe.implicitHeight / pdfProbe.implicitWidth : 1.414
+                anchors.fill: parent
+                visible: d.isPdf
+                model: d.isPdf && pdfProbe.status === Image.Ready ? Math.max(1, pdfProbe.frameCount) : 0
+                spacing: 12
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                cacheBuffer: height
+                ScrollBar.vertical: TScrollBar {}
+                onModelChanged: positionViewAtBeginning()
+
+                delegate: Item {
+                    id: pageItem
+                    required property int index
+                    readonly property real pageW: Math.min(pages.width - 16, 1100)
+                    width: pages.width
+                    height: pageImg.status === Image.Ready && pageImg.implicitWidth > 0
+                        ? pageW * pageImg.implicitHeight / pageImg.implicitWidth
+                        : pageW * pages.aspect
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: pageItem.pageW
+                        height: parent.height
+                        color: "white"
+
+                        Image {
+                            id: pageImg
+                            anchors.fill: parent
+                            source: Sys.toUri(d.current.path)
+                            currentFrame: pageItem.index
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: false
+                            smooth: true
+                            sourceSize.width: Math.max(1, pageItem.pageW * Screen.devicePixelRatio)
+                        }
+                    }
+                }
             }
 
             VideoOutput {

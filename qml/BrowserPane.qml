@@ -285,8 +285,9 @@ FocusScope {
         // The model already knows which rows are folders; only unlisted
         // paths need a stat.
         const isDir = p => { const r = folder.rowOf(p); return r >= 0 ? folder.isDirAt(r) : Sys.isDir(p) }
-        const dirs = paths.filter(isDir)
-        const sealed = paths.filter(p => !dirs.includes(p) && /\.age$/i.test(p))
+        // Locked folders and .age files are unlocked in place, not entered.
+        const dirs = paths.filter(p => isDir(p) && !FileOps.isLocked(p))
+        const sealed = paths.filter(p => !dirs.includes(p) && (/\.age$/i.test(p) || isDir(p)))
         const files = paths.filter(p => !dirs.includes(p) && !sealed.includes(p))
         if (sealed.length) decryptRequested(sealed)
         if (files.length) {
@@ -434,11 +435,11 @@ FocusScope {
             event.accepted = true
             return
         }
-        // Space previews a selected picture or video (Ctrl+Space still toggles).
+        // Space previews a selected picture, video or PDF (Ctrl+Space still toggles).
         if (event.key === Qt.Key_Space && !event.modifiers && selectedCount === 1 && !isTrash) {
             const p = selectedPaths()[0]
             const mime = folder.mimeAt(folder.rowOf(p))
-            if (mime.startsWith("image/") || mime.startsWith("video/")) {
+            if (mime.startsWith("image/") || mime.startsWith("video/") || mime === "application/pdf") {
                 previewRequested(p)
                 event.accepted = true
                 return

@@ -810,8 +810,15 @@ impl qobject::FolderModel {
         let v: Vec<_> = self
             .entries
             .iter()
-            .filter(|e| e.mime.starts_with("image/") || e.mime.starts_with("video/"))
-            .map(|e| serde_json::json!({ "path": e.path, "name": e.name, "video": e.mime.starts_with("video/") }))
+            .filter(|e| e.mime.starts_with("image/") || e.mime.starts_with("video/") || &*e.mime == "application/pdf")
+            .map(|e| {
+                serde_json::json!({
+                    "path": e.path,
+                    "name": e.name,
+                    "video": e.mime.starts_with("video/"),
+                    "pdf": &*e.mime == "application/pdf",
+                })
+            })
             .collect();
         qs(&serde_json::Value::Array(v).to_string())
     }
