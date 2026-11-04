@@ -44,6 +44,7 @@ ApplicationWindow {
         property int windowHeight: 740
         property int sidebarWidth: 220
         property bool showSidebar: true
+        property string sidePaneMode: "shortcuts"   // or "tree"
         property bool showStatusbar: true
         property bool showMenubar: true
         property bool showHidden: false
@@ -433,6 +434,16 @@ ApplicationWindow {
         if (pane) pane.setViewMode(m)
     }
 
+    // As in Thunar: picking the mode already shown hides the side pane.
+    function setSidePane(mode) {
+        if (appPrefs.showSidebar && (appPrefs.sidePaneMode === "tree") === (mode === "tree")) {
+            appPrefs.showSidebar = false
+            return
+        }
+        appPrefs.sidePaneMode = mode
+        appPrefs.showSidebar = true
+    }
+
     function encryptPaths(paths) {
         const blocked = FileOps.encryptBlocked(paths)
         if (blocked) {
@@ -642,6 +653,10 @@ ApplicationWindow {
         }
     }
     ChoiceAction { id: actSidebar; text: "Side Pane"; shortcut: "F9"; isOn: appPrefs.showSidebar; onTriggered: appPrefs.showSidebar = !appPrefs.showSidebar }
+    ChoiceAction { id: actPaneShortcuts; text: "Shortcuts"; icon.name: G.bookmark; shortcut: "Ctrl+B"
+        isOn: appPrefs.showSidebar && appPrefs.sidePaneMode !== "tree"; onTriggered: win.setSidePane("shortcuts") }
+    ChoiceAction { id: actPaneTree; text: "Tree"; icon.name: G.tree; shortcut: "Ctrl+E"
+        isOn: appPrefs.showSidebar && appPrefs.sidePaneMode === "tree"; onTriggered: win.setSidePane("tree") }
     ChoiceAction { id: actStatusbar; text: "Statusbar"; isOn: appPrefs.showStatusbar; onTriggered: appPrefs.showStatusbar = !appPrefs.showStatusbar }
     ChoiceAction { id: actMenubar; text: "Menubar"; shortcut: "Ctrl+M"; isOn: appPrefs.showMenubar; onTriggered: appPrefs.showMenubar = !appPrefs.showMenubar }
     ChoiceAction { id: actHidden; text: "Show Hidden Files"; shortcut: "Ctrl+H"; isOn: appPrefs.showHidden; onTriggered: appPrefs.showHidden = !appPrefs.showHidden }
@@ -775,7 +790,13 @@ ApplicationWindow {
             TMenuItem { action: actReload }
             TMenuItem { action: actFilter }
             TMenuSeparator {}
-            TMenuItem { action: actSidebar }
+            TMenu {
+                title: "Side Pane"
+                TMenuItem { action: actPaneShortcuts }
+                TMenuItem { action: actPaneTree }
+                TMenuSeparator {}
+                TMenuItem { action: actSidebar; text: "Visible" }
+            }
             TMenuItem { action: actStatusbar }
             TMenuItem { action: actMenubar }
             TMenuSeparator {}
@@ -958,6 +979,12 @@ ApplicationWindow {
                 onTriggered: appPrefs.sidebarWidth = sidebar.width
             }
             currentPath: win.pane ? win.pane.path : ""
+            mode: appPrefs.sidePaneMode
+            showHidden: appPrefs.showHidden
+            Connections {
+                target: win.pane ? win.pane.model : null
+                function onLoaded() { sidebar.folderReloaded(win.pane.path) }
+            }
             onNavigateRequested: p => win.goTo(p)
             onNewTabRequested: p => win.newTab(p)
             onNewWindowRequested: p => Sys.newWindow(p)
@@ -1394,6 +1421,7 @@ ApplicationWindow {
         TMenuItem { text: "Move Down"; icon.name: G.chevronDown; visible: (sideMenu.kind === "bookmark" || sideMenu.kind === "share")
             onTriggered: win.moveBookmarkWithinSection(sideMenu.item, 1) }
         TMenuItem { text: "Remove Bookmark"; icon.name: G.del; visible: (sideMenu.kind === "bookmark" || sideMenu.kind === "share"); onTriggered: Sys.removeBookmark(sideMenu.item.path) }
+        TMenuItem { text: "Add Bookmark"; icon.name: G.bookmark; visible: sideMenu.kind === "folder"; onTriggered: Sys.addBookmark(sideMenu.target) }
         TMenuSeparator {}
         TMenuItem { text: "Properties…"; icon.name: G.info; enabled: sideMenu.target !== "" && sideMenu.target.indexOf("://") < 0; onTriggered: win.showProperties([sideMenu.target]) }
         TMenuSeparator { visible: sideMenu.item.trash === true }

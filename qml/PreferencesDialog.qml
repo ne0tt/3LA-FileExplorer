@@ -172,6 +172,20 @@ MilDialog {
                             }
                         }
                     }
+                    RowLayout {
+                        spacing: 8
+                        MilLabel { text: "Side pane"; Layout.preferredWidth: 170 }
+                        Repeater {
+                            model: [{ label: "Shortcuts", mode: "shortcuts" }, { label: "Folder tree", mode: "tree" }]
+                            MilButton {
+                                required property var modelData
+                                text: modelData.label
+                                implicitHeight: 24
+                                selected: (d.prefs.sidePaneMode === "tree") === (modelData.mode === "tree")
+                                onClicked: d.prefs.sidePaneMode = modelData.mode
+                            }
+                        }
+                    }
                     Stepper {
                         label: "Grid spacing"
                         value: (d.prefs.gridSpacing > 0 ? "+" : "") + d.prefs.gridSpacing + " px"

@@ -52,6 +52,7 @@ QtObject {
     readonly property string link: "\u{F0339}"
     readonly property string folder: "\u{F024B}"
     readonly property string folderOpen: "\u{F0770}"
+    readonly property string tree: "\u{F0645}"
     readonly property string file: "\u{F0214}"
     readonly property string keyboard: "\u{F030C}"
     readonly property string app: "\u{F08C6}"

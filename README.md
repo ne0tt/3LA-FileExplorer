@@ -132,8 +132,10 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
 - Icon, detailed list (sortable, resizable, configurable columns) and compact
   views, with zoom
 - Tabs (middle-click a folder, crumb or place to open it in a new tab) and new windows
-- Side pane: places, removable and internal drives (mount / unmount / eject
-  via udisks, usage bars), network mounts, bookmarks
+- Side pane: shortcuts (places, removable and internal drives with mount /
+  unmount / eject via udisks and usage bars, network mounts, bookmarks) or a
+  folder tree that follows the current folder (Preferences ▸ View, or Ctrl+B /
+  Ctrl+E as in Thunar)
 - Path bar that remembers deeper crumbs; Ctrl+L for an editable location with
   Tab completion
 - Filter the current folder (Ctrl+F), show hidden files (Ctrl+H), live
@@ -299,7 +301,7 @@ Run the tests with `cargo test`.
 
 ## Roadmap
 
-Not implemented yet: split view, tree side pane, recursive search, bulk
+Not implemented yet: split view, recursive search, bulk
 rename, custom actions, LUKS unlock, PDF thumbnails, tab drag-reorder.
 
 ## Credits

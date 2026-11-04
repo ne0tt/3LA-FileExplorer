@@ -34,6 +34,11 @@ pub mod qobject {
         #[cxx_name = "infoReady"]
         fn info_ready(self: Pin<&mut Sys>, path: QString, json: QString);
 
+        /// JSON array of {name, path, glyph, hasChildren}, natural-sorted.
+        #[qsignal]
+        #[cxx_name = "dirsReady"]
+        fn dirs_ready(self: Pin<&mut Sys>, path: QString, json: QString);
+
         #[qsignal]
         #[cxx_name = "modeApplied"]
         fn mode_applied(self: Pin<&mut Sys>, errors: QString);
@@ -202,6 +207,12 @@ pub mod qobject {
         #[cxx_name = "requestInfo"]
         fn request_info(self: &Sys, path: &QString);
 
+        /// Lists `path`'s subfolders off-thread for the folder tree; answered
+        /// by dirsReady.
+        #[qinvokable]
+        #[cxx_name = "requestDirs"]
+        fn request_dirs(self: &Sys, path: &QString, show_hidden: bool);
+
         #[qinvokable]
         #[cxx_name = "computeSize"]
         fn compute_size(self: Pin<&mut Sys>, paths: &QStringList);
@@ -348,6 +359,61 @@ pub struct SysRust {
     /// When we last wrote the bookmarks file, so our own write isn't re-read.
     bookmarks_written: Option<Instant>,
     size_gen: Arc<AtomicU64>,
+}
+
+fn is_dir_entry(d: &fs::DirEntry) -> bool {
+    d.file_type()
+        .map(|t| t.is_dir() || (t.is_symlink() && d.path().is_dir()))
+        .unwrap_or(false)
+}
+
+fn visible_name(d: &fs::DirEntry, show_hidden: bool) -> Option<String> {
+    let n = d.file_name().to_string_lossy().into_owned();
+    (show_hidden || !n.starts_with('.')).then_some(n)
+}
+
+/// Whether `dir` has a subfolder, giving up after a few hundred entries so a
+/// huge flat folder doesn't stall the listing (it then just shows an expander).
+fn has_subdir(dir: &Path, show_hidden: bool) -> bool {
+    let Ok(rd) = fs::read_dir(dir) else { return false };
+    let mut seen = 0;
+    for d in rd.flatten() {
+        if visible_name(&d, show_hidden).is_some() && is_dir_entry(&d) {
+            return true;
+        }
+        seen += 1;
+        if seen >= 512 {
+            return true;
+        }
+    }
+    false
+}
+
+fn dirs_json(dir: &Path, show_hidden: bool) -> String {
+    // Probing every child is a round trip each on network mounts: assume yes.
+    let probe = !fsutil::is_remote_fs(dir);
+    let mut v: Vec<(String, PathBuf)> = fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(is_dir_entry)
+                .filter_map(|d| visible_name(&d, show_hidden).map(|n| (n, d.path())))
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b| fsutil::natural_cmp(&a.0, &b.0));
+    let j: Vec<_> = v
+        .into_iter()
+        .map(|(name, p)| {
+            let path = p.to_string_lossy().into_owned();
+            json!({
+                "name": name,
+                "glyph": icons::for_folder_path(&path),
+                "hasChildren": !probe || has_subdir(&p, show_hidden),
+                "path": path,
+            })
+        })
+        .collect();
+    serde_json::Value::Array(j).to_string()
 }
 
 fn theme_file() -> PathBuf {
@@ -1159,6 +1225,15 @@ impl qobject::Sys {
         std::thread::spawn(move || {
             let j = info_json(Path::new(&p));
             let _ = qt.queue(move |m| m.info_ready(qs(p), qs(j)));
+        });
+    }
+
+    pub fn request_dirs(&self, path: &QString, show_hidden: bool) {
+        let p = path.to_string();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let j = dirs_json(Path::new(&p), show_hidden);
+            let _ = qt.queue(move |m| m.dirs_ready(qs(p), qs(j)));
         });
     }
 

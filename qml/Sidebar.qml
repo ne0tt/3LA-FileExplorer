@@ -6,6 +6,9 @@ Rectangle {
     id: side
 
     property string currentPath: ""
+    // "shortcuts" (places, devices, network) or "tree" (folder tree).
+    property string mode: "shortcuts"
+    property bool showHidden: false
     // Text size for the sidebar, set independently of the file views.
     property int fontSize: Theme.fontSize
 
@@ -38,6 +41,11 @@ Rectangle {
     signal menuRequested(var item, string kind)
     signal dropRequested(var drop, string path)
     signal placeOrderEdited(var order)
+
+    // The main view re-read `path`; the tree refreshes it if it is shown.
+    function folderReloaded(path) {
+        if (tree.visible) tree.refresh(path)
+    }
 
     // --- drag-to-reorder (Computer and Places entries) ---------------------
     property var reorder: null          // { kind, from, to }
@@ -327,12 +335,26 @@ Rectangle {
         }
     }
 
+    FolderTree {
+        id: tree
+        side: side
+        anchors.fill: parent
+        anchors.topMargin: 6
+        anchors.leftMargin: 6
+        anchors.rightMargin: 6
+        visible: side.mode === "tree"
+        currentPath: side.currentPath
+        showHidden: side.showHidden
+        mounts: side.devices.concat(side.network)
+    }
+
     ScrollView {
         anchors.fill: parent
         anchors.topMargin: 6
+        visible: side.mode !== "tree"
         clip: true
         contentWidth: availableWidth
-        ScrollBar.vertical: TScrollBar { parent: side; x: side.width - width - 1; y: 6; height: side.height - 6 }
+        ScrollBar.vertical: TScrollBar { parent: side; visible: side.mode !== "tree"; x: side.width - width - 1; y: 6; height: side.height - 6 }
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         Column {

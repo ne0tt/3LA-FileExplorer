@@ -31,6 +31,7 @@ MilDialog {
         ["Ctrl+= / Ctrl+- / Ctrl+0", "Zoom in / out / reset"],
         ["Ctrl+R / F5", "Reload"],
         ["F9 / Ctrl+M", "Toggle side pane / menubar"],
+        ["Ctrl+B / Ctrl+E", "Side pane: shortcuts / folder tree"],
         ["F4", "Open terminal here"],
         ["Shift+F4", "Follow a terminal's cd"],
         ["Ctrl+D", "Bookmark current folder"],
