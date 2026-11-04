@@ -7,6 +7,7 @@ mod fsutil;
 mod icons;
 mod smb;
 mod smb_io;
+mod terminals;
 mod trashdir;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
@@ -14,6 +15,7 @@ use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 use bridge::native::ffi as native;
 
 fn main() {
+    crypt::init_protected();
     config::migrate();
     native::set_quick_style("Basic");
     let mut app = QGuiApplication::new();
@@ -24,7 +26,7 @@ fn main() {
         QGuiApplication::set_desktop_file_name(&QString::from("3LA-FileExplorer"));
     }
     native::set_app_font("JetBrainsMono Nerd Font", 10.0);
-    // Dialog display face (titles, progress figures), carried over from SPX-FileExplorer.
+    // Dialog display face (titles, progress figures).
     native::register_font_data(include_bytes!("../fonts/ChakraPetch-SemiBold.ttf"));
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {

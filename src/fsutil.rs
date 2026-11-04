@@ -96,7 +96,7 @@ pub fn stat_entry(path: &Path, count_children: bool) -> Option<Entry> {
         .unwrap_or_else(|| path.to_string_lossy().into_owned());
     let path_str = path.to_string_lossy().into_owned();
     let is_dir = meta.is_dir();
-    // The icon follows the extension alone (as SPX-FileExplorer does);
+    // The icon follows the extension alone;
     // `mime` may also come from content sniffing.
     let (ext_mime, mime) = if is_dir {
         (String::new(), intern("inode/directory"))
@@ -260,8 +260,8 @@ pub struct SortSpec {
 
 /// By name, always: hidden folders, folders, hidden files, files (the groups
 /// keep that order when descending; only names within a group flip), names
-/// compared case-insensitively. On Size/Type/Modified the column decides, as
-/// in SPX-FileExplorer (folders count as size 0), grouped folders-first only
+/// compared case-insensitively. On Size/Type/Modified the column decides
+/// (folders count as size 0), grouped folders-first only
 /// when that option is on, with an A-Z name tie-break that does not flip
 /// when descending.
 pub fn compare(a: &Entry, b: &Entry, spec: SortSpec) -> Ordering {

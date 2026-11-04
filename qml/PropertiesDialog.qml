@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// SPX "FILE INFO": general details plus permission editing.
-SpxDialog {
+// "FILE INFO": general details plus permission editing.
+MilDialog {
     id: d
 
     property var paths: []
@@ -72,8 +72,8 @@ SpxDialog {
         property string value
         Layout.fillWidth: true
         spacing: 12
-        SpxLabel { text: parent.label; Layout.preferredWidth: 96; Layout.alignment: Qt.AlignTop; topPadding: 2 }
-        SpxText { text: parent.value; color: Theme.text; wrapMode: Text.WrapAnywhere }
+        MilLabel { text: parent.label; Layout.preferredWidth: 96; Layout.alignment: Qt.AlignTop; topPadding: 2 }
+        MilText { text: parent.value; color: Theme.text; wrapMode: Text.WrapAnywhere }
     }
 
     RowLayout {
@@ -87,7 +87,7 @@ SpxDialog {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 4
-            SpxField {
+            MilField {
                 id: nameField
                 Layout.fillWidth: true
                 readOnly: d.multi
@@ -98,14 +98,14 @@ SpxDialog {
                     }
                 }
             }
-            SpxLabel { text: d.multi ? "multiple selection" : (d.info.typeText || "") + " · " + (d.info.mime || "") }
+            MilLabel { text: d.multi ? "multiple selection" : (d.info.typeText || "") + " · " + (d.info.mime || "") }
         }
     }
 
     RowLayout {
         spacing: 8
-        SpxButton { text: "General"; selected: d.page === 0; onClicked: d.page = 0; implicitHeight: 24 }
-        SpxButton { text: "Permissions"; selected: d.page === 1; onClicked: d.page = 1; implicitHeight: 24 }
+        MilButton { text: "General"; selected: d.page === 0; onClicked: d.page = 0; implicitHeight: 24 }
+        MilButton { text: "Permissions"; selected: d.page === 1; onClicked: d.page = 1; implicitHeight: 24 }
     }
 
     ColumnLayout {
@@ -122,9 +122,9 @@ SpxDialog {
             visible: !d.multi && !d.info.isDir
             Layout.fillWidth: true
             spacing: 12
-            SpxLabel { text: "Opens with"; Layout.preferredWidth: 96 }
-            SpxText { text: d.info.defaultAppName || "None"; color: Theme.text }
-            SpxButton { text: "Change"; implicitHeight: 24; onClicked: if (d.openWithFn) d.openWithFn(d.paths, d.info.mime) }
+            MilLabel { text: "Opens with"; Layout.preferredWidth: 96 }
+            MilText { text: d.info.defaultAppName || "None"; color: Theme.text }
+            MilButton { text: "Change"; implicitHeight: 24; onClicked: if (d.openWithFn) d.openWithFn(d.paths, d.info.mime) }
         }
         InfoRow { label: "Free space"; value: d.info.freeSpace || "" }
         Rectangle {
@@ -147,47 +147,47 @@ SpxDialog {
         columnSpacing: 14
         rowSpacing: 6
 
-        SpxLabel { text: "Owner" }
-        SpxText { text: d.info.owner || ""; color: Theme.text; Layout.columnSpan: 3 }
-        SpxLabel { text: "Group" }
-        SpxText { text: d.info.group || ""; color: Theme.text; Layout.columnSpan: 3 }
+        MilLabel { text: "Owner" }
+        MilText { text: d.info.owner || ""; color: Theme.text; Layout.columnSpan: 3 }
+        MilLabel { text: "Group" }
+        MilText { text: d.info.group || ""; color: Theme.text; Layout.columnSpan: 3 }
 
         Item { width: 1; height: 1 }
-        SpxLabel { text: "Read" }
-        SpxLabel { text: "Write" }
-        SpxLabel { text: d.info.isDir ? "Enter" : "Execute" }
+        MilLabel { text: "Read" }
+        MilLabel { text: "Write" }
+        MilLabel { text: d.info.isDir ? "Enter" : "Execute" }
 
-        SpxLabel { text: "Owner" }
-        SpxCheck { checked: d.bit(0o400); onToggled: d.setBit(0o400, checked); enabled: !!d.info.isOwner }
-        SpxCheck { checked: d.bit(0o200); onToggled: d.setBit(0o200, checked); enabled: !!d.info.isOwner }
-        SpxCheck { checked: d.bit(0o100); onToggled: d.setBit(0o100, checked); enabled: !!d.info.isOwner }
-        SpxLabel { text: "Group" }
-        SpxCheck { checked: d.bit(0o040); onToggled: d.setBit(0o040, checked); enabled: !!d.info.isOwner }
-        SpxCheck { checked: d.bit(0o020); onToggled: d.setBit(0o020, checked); enabled: !!d.info.isOwner }
-        SpxCheck { checked: d.bit(0o010); onToggled: d.setBit(0o010, checked); enabled: !!d.info.isOwner }
-        SpxLabel { text: "Others" }
-        SpxCheck { checked: d.bit(0o004); onToggled: d.setBit(0o004, checked); enabled: !!d.info.isOwner }
-        SpxCheck { checked: d.bit(0o002); onToggled: d.setBit(0o002, checked); enabled: !!d.info.isOwner }
-        SpxCheck { checked: d.bit(0o001); onToggled: d.setBit(0o001, checked); enabled: !!d.info.isOwner }
+        MilLabel { text: "Owner" }
+        MilCheck { checked: d.bit(0o400); onToggled: d.setBit(0o400, checked); enabled: !!d.info.isOwner }
+        MilCheck { checked: d.bit(0o200); onToggled: d.setBit(0o200, checked); enabled: !!d.info.isOwner }
+        MilCheck { checked: d.bit(0o100); onToggled: d.setBit(0o100, checked); enabled: !!d.info.isOwner }
+        MilLabel { text: "Group" }
+        MilCheck { checked: d.bit(0o040); onToggled: d.setBit(0o040, checked); enabled: !!d.info.isOwner }
+        MilCheck { checked: d.bit(0o020); onToggled: d.setBit(0o020, checked); enabled: !!d.info.isOwner }
+        MilCheck { checked: d.bit(0o010); onToggled: d.setBit(0o010, checked); enabled: !!d.info.isOwner }
+        MilLabel { text: "Others" }
+        MilCheck { checked: d.bit(0o004); onToggled: d.setBit(0o004, checked); enabled: !!d.info.isOwner }
+        MilCheck { checked: d.bit(0o002); onToggled: d.setBit(0o002, checked); enabled: !!d.info.isOwner }
+        MilCheck { checked: d.bit(0o001); onToggled: d.setBit(0o001, checked); enabled: !!d.info.isOwner }
 
-        SpxText {
+        MilText {
             Layout.columnSpan: 4
             text: "Mode " + ("000" + d.mode.toString(8)).slice(-4) + "   " + (d.info.permissions || "")
             color: Theme.textFaint
         }
-        SpxCheck { id: recursive; Layout.columnSpan: 4; visible: !!d.info.isDir; text: "Apply recursively to contents" }
-        SpxText {
+        MilCheck { id: recursive; Layout.columnSpan: 4; visible: !!d.info.isDir; text: "Apply recursively to contents" }
+        MilText {
             Layout.columnSpan: 4
             visible: !d.info.isOwner
             text: "You are not the owner, so you cannot change these permissions."
             color: Theme.textFaint
         }
-        SpxText { id: permError; Layout.columnSpan: 4; color: Theme.danger; visible: text.length > 0 }
+        MilText { id: permError; Layout.columnSpan: 4; color: Theme.danger; visible: text.length > 0 }
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Apply"; visible: d.page === 1; enabled: !!d.info.isOwner; onClicked: d.applyMode() }
-        SpxButton { text: "Close"; onClicked: d.close() }
+        MilButton { text: "Apply"; visible: d.page === 1; enabled: !!d.info.isOwner; onClicked: d.applyMode() }
+        MilButton { text: "Close"; onClicked: d.close() }
     }
 }

@@ -2,7 +2,7 @@ import QtQuick
 import ThreeLA.FileExplorer
 
 // Block map that fills in a scattered left-to-right order, with a flickering
-// write frontier ahead of the filled cells (from SPX-FileExplorer).
+// write frontier ahead of the filled cells.
 Canvas {
     id: map
 

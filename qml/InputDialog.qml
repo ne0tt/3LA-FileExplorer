@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// Single-field SPX prompt (new folder/file, rename, bookmark alias, pattern).
-SpxDialog {
+// Single-field prompt (new folder/file, rename, bookmark alias, pattern).
+MilDialog {
     id: d
 
     property string titleText: ""
@@ -53,9 +53,9 @@ SpxDialog {
     buttonRow: footer
     onOpened: field.forceActiveFocus()
 
-    SpxTitle { text: d.titleText }
-    SpxText { text: d.label; visible: text.length > 0; color: Theme.textFaint }
-    SpxField {
+    MilTitle { text: d.titleText }
+    MilText { text: d.label; visible: text.length > 0; color: Theme.textFaint }
+    MilField {
         id: field
         Layout.fillWidth: true
         onTextEdited: d.error = ""
@@ -64,16 +64,16 @@ SpxDialog {
         Keys.onUpPressed: d.selectedIndex = 0
         Keys.onDownPressed: d.selectedIndex = 1
     }
-    SpxText {
+    MilText {
         text: d.error
         visible: text.length > 0
         color: Theme.danger
         font.pixelSize: 11
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: d.close() }
-        SpxButton { text: d.acceptText; enabled: field.text.length > 0; onClicked: d.submit() }
+        MilButton { text: "Cancel"; onClicked: d.close() }
+        MilButton { text: d.acceptText; enabled: field.text.length > 0; onClicked: d.submit() }
     }
 }

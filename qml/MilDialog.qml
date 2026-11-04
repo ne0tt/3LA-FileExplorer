@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// Modal SPX-style dialog. Children form the body column; point `buttonRow`
-// at an SpxFooter so Left/Right move the selected button and Enter fires it.
+// Modal MilSpec-style dialog. Children form the body column; point `buttonRow`
+// at an MilFooter so Left/Right move the selected button and Enter fires it.
 Popup {
     id: d
 
@@ -27,7 +27,7 @@ Popup {
             return out
         for (let i = 0; i < buttonRow.children.length; ++i) {
             const c = buttonRow.children[i]
-            if (c.isSpxButton === true && c.visible && c.enabled)
+            if (c.isMilButton === true && c.visible && c.enabled)
                 out.push(c)
         }
         return out
@@ -71,7 +71,7 @@ Popup {
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 90 } }
 
-    background: SpxCard {
+    background: MilCard {
         id: card
         header: d.header
         tag: d.tag
@@ -101,7 +101,7 @@ Popup {
                 // A button reached with Tab is what Enter means, not the
                 // highlighted default.
                 const f = scope.Window.activeFocusItem
-                if (f && f.isSpxButton === true && f.enabled) f.clicked()
+                if (f && f.isMilButton === true && f.enabled) f.clicked()
                 else d.activateSelected()
             } else if (event.key === Qt.Key_Escape) {
                 if (d.closePolicy & Popup.CloseOnEscape) d.close()

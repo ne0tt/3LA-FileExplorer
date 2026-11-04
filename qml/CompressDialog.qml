@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
 // Archive name + format picker for "Compress…".
-SpxDialog {
+MilDialog {
     id: d
 
     property var sources: []
@@ -46,15 +46,15 @@ SpxDialog {
     buttonRow: footer
     onOpened: field.forceActiveFocus()
 
-    SpxTitle {
+    MilTitle {
         text: d.sources.length === 1 ? "Compress" : "Compress " + d.sources.length + " items"
     }
-    SpxSubject { text: d.sources.length === 1 ? Sys.basename(d.sources[0] || "") : "" }
-    SpxText { text: "in " + d.dir; color: Theme.textFaint }
+    MilSubject { text: d.sources.length === 1 ? Sys.basename(d.sources[0] || "") : "" }
+    MilText { text: "in " + d.dir; color: Theme.textFaint }
     RowLayout {
         Layout.fillWidth: true
         spacing: 6
-        SpxField {
+        MilField {
             id: field
             Layout.fillWidth: true
             placeholderText: "Archive name"
@@ -62,7 +62,7 @@ SpxDialog {
             Keys.onReturnPressed: d.activateSelected()
             Keys.onEnterPressed: d.activateSelected()
         }
-        SpxText { text: d.ext; color: Theme.primary; wrapMode: Text.NoWrap }
+        MilText { text: d.ext; color: Theme.primary; wrapMode: Text.NoWrap }
     }
     GridLayout {
         Layout.fillWidth: true
@@ -71,7 +71,7 @@ SpxDialog {
         rowSpacing: 4
         Repeater {
             model: d.formats
-            SpxRow {
+            MilRow {
                 id: row
                 required property var modelData
                 Layout.fillWidth: true
@@ -80,8 +80,8 @@ SpxDialog {
                 hot: ma.containsMouse
                 RowLayout {
                     anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                    SpxText { text: row.modelData.ext; color: row.current ? Theme.primary : Theme.text; wrapMode: Text.NoWrap }
-                    SpxLabel { text: row.modelData.note; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+                    MilText { text: row.modelData.ext; color: row.current ? Theme.primary : Theme.text; wrapMode: Text.NoWrap }
+                    MilLabel { text: row.modelData.note; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
                 }
                 MouseArea {
                     id: ma
@@ -95,16 +95,16 @@ SpxDialog {
             }
         }
     }
-    SpxText {
+    MilText {
         text: d.error
         visible: text.length > 0
         color: Theme.danger
         font.pixelSize: 11
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: d.close() }
-        SpxButton { text: "Compress"; enabled: field.text.trim().length > 0; onClicked: d.submit() }
+        MilButton { text: "Cancel"; onClicked: d.close() }
+        MilButton { text: "Compress"; enabled: field.text.trim().length > 0; onClicked: d.submit() }
     }
 }

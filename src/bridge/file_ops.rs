@@ -120,6 +120,12 @@ pub mod qobject {
         #[cxx_name = "isLocked"]
         fn is_locked(self: &FileOps, path: &QString) -> bool;
 
+        /// Newline-separated `sources` that `encrypt` refuses because they hold
+        /// the running application; empty if none.
+        #[qinvokable]
+        #[cxx_name = "encryptBlocked"]
+        fn encrypt_blocked(self: &FileOps, sources: &QStringList) -> QString;
+
         /// Name without the archive suffix, or empty if `path` isn't an extractable archive.
         #[qinvokable]
         #[cxx_name = "archiveStem"]
@@ -499,13 +505,30 @@ impl qobject::FileOps {
         self.enqueue_crypt(Kind::Decrypt, sources, password);
     }
 
-    fn enqueue_crypt(self: Pin<&mut Self>, kind: Kind, sources: &QStringList, password: &QString) {
+    fn enqueue_crypt(mut self: Pin<&mut Self>, kind: Kind, sources: &QStringList, password: &QString) {
+        if kind == Kind::Encrypt {
+            let blocked = self.encrypt_blocked(sources);
+            if !blocked.is_empty() {
+                let msg = format!("Refusing to encrypt; these hold the running application:\n{blocked}");
+                self.as_mut().error_occurred(QString::from(&msg));
+                return;
+            }
+        }
         let secret = SecretString::from(password.to_string());
         self.enqueue_job(Job { kind, sources: to_paths(sources), dest: PathBuf::new(), secret: Some(secret) });
     }
 
     pub fn is_locked(&self, path: &QString) -> bool {
         fs::symlink_metadata(Path::new(&path.to_string()).join(crypt::VAULT)).is_ok_and(|m| m.is_file())
+    }
+
+    pub fn encrypt_blocked(&self, sources: &QStringList) -> QString {
+        let blocked: Vec<String> = to_paths(sources)
+            .iter()
+            .filter(|p| crypt::protects(p))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        QString::from(&blocked.join("\n"))
     }
 
     pub fn archive_stem(&self, path: &QString) -> QString {
@@ -1715,6 +1738,7 @@ impl Worker {
     /// Writes and verifies the vault first; the folder's original contents
     /// are deleted only once the vault is complete and readable.
     fn seal_dir(&mut self, dir: &Path, pass: &SecretString) -> Result<PathBuf, CryptError> {
+        refuse_protected(dir)?;
         let vault = dir.join(crypt::VAULT);
         if fs::symlink_metadata(&vault).is_ok() {
             return Err(CryptError::Io("folder is already encrypted".into()));
@@ -1747,6 +1771,7 @@ impl Worker {
     }
 
     fn seal_file(&mut self, src: &Path, pass: &SecretString) -> Result<PathBuf, CryptError> {
+        refuse_protected(src)?;
         let mut name = src.file_name().unwrap_or_default().to_os_string();
         name.push(".age");
         let out = src.with_file_name(name);
@@ -1830,6 +1855,13 @@ impl Worker {
         self.done_bytes = cap;
         Ok(out)
     }
+}
+
+fn refuse_protected(src: &Path) -> Result<(), CryptError> {
+    if crypt::protects(src) {
+        return Err(CryptError::Io("refusing to encrypt: it holds the running application".into()));
+    }
+    Ok(())
 }
 
 /// Same file or directory (dev + inode), following symlinks.

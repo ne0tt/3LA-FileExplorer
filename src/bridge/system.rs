@@ -18,6 +18,7 @@ pub mod qobject {
         #[qproperty(QString, devices_json, cxx_name = "devicesJson")]
         #[qproperty(QString, places_json, cxx_name = "placesJson")]
         #[qproperty(i32, clipboard_serial, cxx_name = "clipboardSerial")]
+        #[qproperty(bool, follow_server, cxx_name = "followServer")]
         type Sys = super::SysRust;
 
         #[qsignal]
@@ -40,6 +41,27 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "mountFinished"]
         fn mount_finished(self: Pin<&mut Sys>, device: QString, mount_point: QString, error: QString);
+
+        /// A followed zsh changed directory (only in the window owning the socket).
+        #[qsignal]
+        #[cxx_name = "terminalCd"]
+        fn terminal_cd(self: Pin<&mut Sys>, pid: i32, path: QString);
+
+        /// A zsh ran `3LA-FE`: request is "link", "unlink" or "view" (with
+        /// `view` 0 icons, 1 detailed list, 2 compact); `label` names the shell.
+        #[qsignal]
+        #[cxx_name = "terminalRequest"]
+        fn terminal_request(self: Pin<&mut Sys>, pid: i32, request: QString, view: i32, label: QString);
+
+        /// SIGTERM, SIGINT or SIGHUP arrived: QML quits, so the normal
+        /// aboutToQuit cleanup runs.
+        #[qsignal]
+        #[cxx_name = "quitRequested"]
+        fn quit_requested(self: Pin<&mut Sys>);
+
+        #[qsignal]
+        #[cxx_name = "shellsReady"]
+        fn shells_ready(self: Pin<&mut Sys>, json: QString);
 
         #[qinvokable]
         fn init(self: Pin<&mut Sys>);
@@ -71,6 +93,34 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "openTerminal"]
         fn open_terminal(self: &Sys, dir: &QString) -> QString;
+
+        /// Lists interactive zsh sessions off-thread; answered by shellsReady.
+        #[qinvokable]
+        #[cxx_name = "requestShells"]
+        fn request_shells(self: &Sys);
+
+        #[qinvokable]
+        #[cxx_name = "shellAlive"]
+        fn shell_alive(self: &Sys, pid: i32) -> bool;
+
+        #[qinvokable]
+        #[cxx_name = "shellCwd"]
+        fn shell_cwd(self: &Sys, pid: i32) -> QString;
+
+        /// Asks a shell running the two-way hook to cd (pid 0 cancels).
+        #[qinvokable]
+        #[cxx_name = "cdShell"]
+        fn cd_shell(self: &Sys, pid: i32, dir: &QString);
+
+        /// Tells the follow socket which shell is linked two-way (0 for none).
+        #[qinvokable]
+        #[cxx_name = "setLinked"]
+        fn set_linked(self: &Sys, pid: i32);
+
+        /// Draws a Hyprland window's border in its active colour, or restores it.
+        #[qinvokable]
+        #[cxx_name = "flashWindow"]
+        fn flash_window(self: &Sys, address: &QString, on: bool);
 
         #[qinvokable]
         #[cxx_name = "newWindow"]
@@ -202,7 +252,8 @@ pub mod qobject {
         );
 
         /// Exit hook: drops memory-only credentials and unmounts the shares
-        /// they opened.
+        /// they opened, frees the follow-terminal socket and restores any
+        /// terminal border left flashing.
         #[qinvokable]
         fn shutdown(self: &Sys);
 
@@ -264,7 +315,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -279,6 +330,7 @@ use crate::fsutil;
 use crate::icons;
 use crate::config;
 use crate::smb;
+use crate::terminals::{self, Request};
 
 #[derive(Default)]
 pub struct SysRust {
@@ -289,6 +341,7 @@ pub struct SysRust {
     devices_json: QString,
     places_json: QString,
     clipboard_serial: i32,
+    follow_server: bool,
 
     watchers: Vec<notify::RecommendedWatcher>,
     bookmarks_gen: Arc<AtomicU64>,
@@ -543,6 +596,44 @@ fn collect_devices(dev: &BlockDev, disk: &BlockDev, out: &mut Vec<serde_json::Va
     }));
 }
 
+/// Turns SIGTERM / SIGINT / SIGHUP into `quitRequested` through a self-pipe
+/// (the handler only writes a byte). SA_RESETHAND lets a second signal of
+/// the same kind kill as usual if quitting hangs; exec'd children get the
+/// default handlers back, and the pipe is close-on-exec.
+fn quit_on_signals(qt: cxx_qt::CxxQtThread<qobject::Sys>) {
+    static PIPE_WRITE: AtomicI32 = AtomicI32::new(-1);
+    extern "C" fn on_signal(_: libc::c_int) {
+        let byte = 1u8;
+        unsafe { libc::write(PIPE_WRITE.load(Ordering::Relaxed), (&byte as *const u8).cast(), 1) };
+    }
+    let mut fds = [0; 2];
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return;
+    }
+    PIPE_WRITE.store(fds[1], Ordering::Relaxed);
+    for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        unsafe {
+            let mut sa: libc::sigaction = std::mem::zeroed();
+            sa.sa_sigaction = on_signal as extern "C" fn(libc::c_int) as usize;
+            sa.sa_flags = libc::SA_RESETHAND | libc::SA_RESTART;
+            libc::sigemptyset(&mut sa.sa_mask);
+            libc::sigaction(sig, &sa, std::ptr::null_mut());
+        }
+    }
+    let read_fd = fds[0];
+    std::thread::spawn(move || {
+        let mut byte = 0u8;
+        loop {
+            let n = unsafe { libc::read(read_fd, (&mut byte as *mut u8).cast(), 1) };
+            if n == 1 {
+                let _ = qt.queue(|m| m.quit_requested());
+            } else if n == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+                return;
+            }
+        }
+    });
+}
+
 fn read_theme() -> String {
     fs::read_to_string(theme_file()).unwrap_or_default()
 }
@@ -576,6 +667,37 @@ impl qobject::Sys {
             if !own {
                 m.refresh_bookmarks();
             }
+        });
+        self.as_ref().follow_terminals();
+        std::thread::spawn(terminals::recover_borders);
+        quit_on_signals(self.qt_thread());
+    }
+
+    /// Only one window follows terminals; the others retry so one takes
+    /// over when the owner closes.
+    fn follow_terminals(&self) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || loop {
+            if let Some(listener) = terminals::bind() {
+                let _ = qt.queue(|m| m.set_follow_server(true));
+                let qt_cd = qt.clone();
+                terminals::serve(
+                    listener,
+                    |pid, dir| {
+                        let _ = qt_cd.queue(move |m| m.terminal_cd(pid, qs(dir)));
+                    },
+                    |pid, req| {
+                        let (name, view, label) = match req {
+                            Request::Link => ("link", 0, terminals::shell_label(pid)),
+                            Request::Unlink => ("unlink", 0, String::new()),
+                            Request::View(v) => ("view", v, String::new()),
+                        };
+                        let _ = qt.queue(move |m| m.terminal_request(pid, qs(name), view, qs(label)));
+                    },
+                );
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(3));
         });
     }
 
@@ -683,6 +805,34 @@ impl qobject::Sys {
             .map(|c| vec![c])
             .map_err(|e| e.to_string());
         self.reap_all(res)
+    }
+
+    pub fn request_shells(&self) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let j = terminals::list_shells().to_string();
+            let _ = qt.queue(move |m| m.shells_ready(qs(j)));
+        });
+    }
+
+    pub fn shell_alive(&self, pid: i32) -> bool {
+        terminals::shell_alive(pid)
+    }
+
+    pub fn shell_cwd(&self, pid: i32) -> QString {
+        qs(terminals::shell_cwd(pid))
+    }
+
+    pub fn cd_shell(&self, pid: i32, dir: &QString) {
+        terminals::cd_shell(pid, dir.to_string());
+    }
+
+    pub fn set_linked(&self, pid: i32) {
+        terminals::set_linked(pid);
+    }
+
+    pub fn flash_window(&self, address: &QString, on: bool) {
+        terminals::flash_window(address.to_string(), on);
     }
 
     pub fn new_window(&self, dir: &QString) {
@@ -1087,6 +1237,7 @@ impl qobject::Sys {
 
     pub fn shutdown(&self) {
         smb::forget_session();
+        terminals::release();
     }
 
     pub fn smb_info(&self, path: &QString) -> QString {

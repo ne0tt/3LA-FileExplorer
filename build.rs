@@ -24,6 +24,8 @@ fn main() {
         .qt_module("QuickControls2")
         .include_dir("cpp")
         .cpp_file("cpp/native.cpp")
+        // Follow-terminal cues, played by qml/FollowSound.qml.
+        .qrc_resources(["data/sounds/link.mp3", "data/sounds/unlink.mp3"])
         .files([
             "src/bridge/native.rs",
             "src/bridge/folder_model.rs",

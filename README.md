@@ -84,15 +84,23 @@ The palette has two parts:
 
 | Colour | Used for |
 |---|---|
-| `accent` | selected files (solid when focused, 55% opacity otherwise), the current menu item, checked toolbar buttons, the active place in the side pane, text selection, dialog buttons and title bars |
+| `accent` | selected files (solid when focused, 55% opacity otherwise), the current menu item, checked toolbar buttons, the active place in the side pane, text selection, dialog title bars |
 | `accent2` | drag-and-drop targets, the "fair" step of the password-strength meter |
 
 Text drawn on top of `accent` is black or white automatically, whichever
 contrasts better, so any colour works: dark or light.
 
+Red and green are not taken from the wallpaper. Dangerous dialogs (Move to
+Trash, Delete, Empty Trash, Replace, Encrypt) get a red title bar and red
+action button, and finished jobs turn green, using one fixed shade per
+matugen `mode` so both stay readable in light and dark themes.
+
 ### Setup
 
-Add both colours and the template to `~/.config/matugen/config.toml`:
+The [`matugen/`](matugen/) folder has the template, a sample config
+([`config.example.toml`](matugen/config.example.toml)) and a
+[README](matugen/README.md) listing every key the app reads. In short, add
+both colours and the template to `~/.config/matugen/config.toml`:
 
 ```toml
 [config.custom_colors]
@@ -160,11 +168,82 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
   with optional keyring-saved passwords
 - Open a terminal here (F4; uses `$TERMINAL`, otherwise the first of kitty,
   foot, alacritty, wezterm, konsole, xfce4-terminal, gnome-terminal, xterm)
+- Follow a terminal (Shift+F4), two-way with a picked zsh (see below)
 - Send To desktop or drives
 
 **Preferences**: default view, grid spacing, folders first, hidden files,
 thumbnails, font sizes, row stripes, dialog style, date format (presets,
 relative or custom), single-click activation, tab bar, trash confirmation.
+
+## Follow terminal
+
+Shift+F4 (or the link button in the toolbar) picks what the explorer follows:
+**Off**, **Any terminal**, or one specific zsh session. Sessions are listed
+from `/proc`, with their Hyprland window class, workspace and title.
+
+- **Any terminal**: a `cd` in any zsh moves the active tab there.
+- **A specific session** works both ways. The tab jumps to the shell's
+  directory, and after that a `cd` in the shell moves the tab, while moving
+  the tab (clicking a folder, Back, path bar, side pane, switching tabs)
+  `cd`s the shell. The shell changes directory at its prompt and keeps
+  whatever you've half-typed. If a command is running, the latest folder is
+  applied when the prompt returns. Following stops when the shell exits.
+
+Off / Any is remembered across restarts; a specific session is not.
+
+Linking a terminal (picker or `3LA-FE --link`) plays a relay click and a
+confirm tone; unlinking (including when the followed shell exits) plays a
+click and a falling tone. They are `data/sounds/link.mp3` and `unlink.mp3`,
+embedded in the binary.
+
+On Hyprland, the window of the highlighted session flashes between its
+active and inactive border colour while the picker is open, so you can see
+which terminal it is. Follow, Cancel, closing the picker or highlighting
+another row restores it. 3LA does this through the window's
+`inactive_border_color` property (`hl.dsp.window.set_prop`); with the
+3LA-MilSpec plugin the frame follows that property too.
+
+The shell side is [`data/3la-follow.zsh`](data/3la-follow.zsh). Copy it
+somewhere and source it from `~/.zshrc`:
+
+```sh
+install -Dm644 data/3la-follow.zsh ~/.zsh/3la-follow.zsh
+echo 'source ~/.zsh/3la-follow.zsh' >> ~/.zshrc
+```
+
+Its `chpwd` hook sends `<pid>\t<$PWD>` to
+`$XDG_RUNTIME_DIR/3la-fileexplorer.sock`.
+Each shell also listens on `$XDG_RUNTIME_DIR/3la-shell-<pid>.sock` for a
+directory to change to. Shells sourcing it show as **2-way** in the picker.
+
+### From the terminal
+
+The hook also defines `3LA-FE`, which talks to the window that follows
+terminals:
+
+| Command | Effect |
+|---|---|
+| `3LA-FE --link` | follow this shell two-way (same as picking it with Shift+F4) and jump to its directory |
+| `3LA-FE --unlink` | stop following this shell; refused if a different shell (or Any terminal) is being followed |
+| `3LA-FE -i` / `-d` / `-c` | switch the active tab to icon, detailed list or compact view |
+| `3LA-FE -h` | list these commands |
+
+It exits 1 with a message if 3LA isn't running or the request is refused.
+Run it directly, not inside `$(…)` or a pipeline: a subshell is a different
+process, and the explorer links whichever process actually connected.
+
+Security: both ends check that the peer runs as your user. The explorer uses
+the kernel-reported pid of the sender, not the one in the message, and gives
+each connection at most 500 ms. The hook only talks to sockets you own.
+
+Only one window listens at a time: the first one opened. When it closes,
+another open window takes over within a few seconds.
+
+When the explorer exits (closing the window, or SIGTERM / SIGINT / SIGHUP,
+which go through the same clean quit) it drops the link and any pending
+`cd`, restores a flashing terminal border and removes its socket. After a
+crash or SIGKILL the next start restores any border left lit, and a stale
+socket is reclaimed.
 
 ## Configuration files
 
@@ -188,11 +267,13 @@ Everything lives in `~/.config/3la-fileexplorer/`:
 | `src/config.rs` | config paths, one-time migration, per-folder view store |
 | `src/archive.rs`, `src/crypt.rs` | archive handling (`bsdtar`), age encryption of files and folder vaults |
 | `src/smb.rs` | SMB discovery, share listing, gvfs mounting, keyring credentials |
+| `src/terminals.rs` | follow-terminal socket, zsh session discovery (`/proc` + `hyprctl`) |
 | `src/trashdir.rs` | trash listing that avoids triggering automounts |
 | `cpp/native.cpp` | clipboard formats, MIME database, theme-icon and thumbnail image providers |
-| `qml/` | the UI: `Main.qml`, `BrowserPane.qml`, views, side pane, `Spx*` dialog kit, `T*` themed controls |
+| `qml/` | the UI: `Main.qml`, `BrowserPane.qml`, views, side pane, `Mil*` dialog kit (MilSpec frames), `T*` themed controls |
 | `fonts/` | Chakra Petch, the dialog title font (embedded in the binary) |
-| `data/`, `matugen/` | `.desktop` entry template, matugen colour template |
+| `data/` | `.desktop` entry template, `3la-follow.zsh` follow-terminal hook |
+| `matugen/` | colour template, sample matugen config, theming key reference |
 
 Run the tests with `cargo test`.
 

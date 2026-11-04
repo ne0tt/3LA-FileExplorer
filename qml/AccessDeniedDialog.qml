@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-SpxDialog {
+MilDialog {
     id: d
 
     property string path: ""
@@ -20,15 +20,15 @@ SpxDialog {
     cardWidth: 420
     buttonRow: footer
 
-    SpxTitle { text: "Permission denied" }
-    SpxText {
+    MilTitle { text: "Permission denied" }
+    MilText {
         text: d.isDir ? "You do not have permission to view this folder."
                       : "You do not have permission to view this file."
     }
-    SpxText { text: d.path; color: Theme.textFaint; wrapMode: Text.WrapAnywhere }
+    MilText { text: d.path; color: Theme.textFaint; wrapMode: Text.WrapAnywhere }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Close"; destructive: true; onClicked: d.close() }
+        MilButton { text: "Close"; destructive: true; onClicked: d.close() }
     }
 }

@@ -21,10 +21,10 @@ Item {
     readonly property int headerHeight: inset + barHeight + 6
 
     // Same colour as the MilSpec window frame (col.active = primary), on
-    // every dialog; danger is conveyed by the buttons and wording instead.
+    // every dialog; a dangerous one gets a red title bar instead.
     readonly property color stroke: Theme.primary
     readonly property color fill: Theme.background
-    readonly property color barFill: Theme.accent
+    readonly property color barFill: danger ? Theme.dangerFill : Theme.accent
     // Black or white, whichever contrasts with the bar (MilSpec text default).
     readonly property color barText: (0.299 * barFill.r + 0.587 * barFill.g + 0.114 * barFill.b) > 0.55 ? "#000000" : "#ffffff"
 

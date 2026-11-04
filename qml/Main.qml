@@ -70,6 +70,7 @@ ApplicationWindow {
         property string columnWidths: "{}"
         property string dateFormat: "%d/%m/%Y %H:%M"
         property string placeOrder: "[]"
+        property string followMode: "off"     // "off" or "any"; a picked shell isn't kept
 
         onDateFormatChanged: win.applyDateFormat()
     }
@@ -433,6 +434,11 @@ ApplicationWindow {
     }
 
     function encryptPaths(paths) {
+        const blocked = FileOps.encryptBlocked(paths)
+        if (blocked) {
+            errorDlg.ask({ header: "ENCRYPT", tag: "PROTECTED", danger: true, cancelText: "", title: "Can't encrypt", message: "These hold the running application:", detail: blocked, acceptText: "Close" })
+            return
+        }
         passwordDlg.ask({
             encrypting: true,
             title: paths.length === 1 ? "Encrypt" : "Encrypt " + paths.length + " items",
@@ -454,6 +460,93 @@ ApplicationWindow {
     function goTo(path) {
         if (pane && pane.navigate(path))
             focusPane()
+    }
+
+    // --- follow terminal ----------------------------------------------------
+
+    // "off", "any", or "shell": only followPid's cd reports are obeyed.
+    property string followMode: appPrefs.followMode === "any" ? "any" : "off"
+    property int followPid: 0
+    property string followLabel: ""
+    // Last folder the terminal reported, so it isn't sent straight back.
+    property string terminalPath: ""
+    readonly property string activePath: pane ? pane.path : ""
+    readonly property bool following: Sys.followServer && followMode !== "off"
+    readonly property string followText: followMode === "any" ? "any terminal" : followMode === "shell" ? followLabel : "off"
+
+    function setFollow(mode, pid, label) {
+        const changed = mode !== followMode || (mode === "shell" && (pid || 0) !== followPid)
+        followMode = mode
+        followPid = pid || 0
+        followLabel = label || ""
+        appPrefs.followMode = mode === "any" ? "any" : "off"
+        Sys.setLinked(mode === "shell" ? followPid : 0)
+        if (mode !== "shell") Sys.cdShell(0, "")
+        if (changed) {
+            followSound.active = true
+            followSound.item.play(mode === "off" ? "unlink" : "link")
+        }
+    }
+
+    // Loaded on first use so QtMultimedia isn't pulled in at startup.
+    Loader { id: followSound; active: false; source: "FollowSound.qml" }
+
+    // Follows `pid` two-way and jumps to its directory.
+    function linkShell(pid, label) {
+        setFollow("shell", pid, label)
+        const cwd = Sys.shellCwd(pid)
+        terminalPath = cwd
+        if (cwd) goTo(cwd)
+    }
+
+    // Two-way: the followed shell cds along with the active tab.
+    onActivePathChanged: {
+        const echo = activePath === terminalPath
+        terminalPath = ""
+        if (echo || followMode !== "shell" || !Sys.followServer || !activePath.startsWith("/")) return
+        if (pane.isTrash || pane.model.isVirtual) return
+        Sys.cdShell(followPid, activePath)
+    }
+
+    function followTerminal() {
+        win.dialog("FollowTerminalDialog", {
+            pickFn: (mode, pid, label) => {
+                if (mode === "shell") win.linkShell(pid, label)
+                else win.setFollow(mode)
+            }
+        }).ask(followMode, followPid)
+    }
+
+    Connections {
+        target: Sys
+        function onTerminalCd(pid, path) {
+            if (win.followMode === "off" || (win.followMode === "shell" && pid !== win.followPid)) return
+            win.terminalPath = path
+            if (win.pane && !win.busy() && path !== win.pane.path) win.goTo(path)
+        }
+        // `3LA-FE` in a zsh; the socket has already checked unlink is for this shell.
+        function onTerminalRequest(pid, request, view, label) {
+            if (request === "link") {
+                win.linkShell(pid, label)
+                win.toast("Linked to " + label)
+            } else if (request === "unlink" && win.followMode === "shell" && pid === win.followPid) {
+                win.toast("Unlinked from " + win.followLabel)
+                win.setFollow("off")
+            } else if (request === "view") {
+                win.setView(view)
+            }
+        }
+    }
+
+    Timer {
+        interval: 3000
+        repeat: true
+        running: win.followMode === "shell"
+        onTriggered: {
+            if (Sys.shellAlive(win.followPid)) return
+            win.toast("Stopped following " + win.followLabel + " (shell exited)")
+            win.setFollow("off")
+        }
     }
 
     Connections {
@@ -478,10 +571,16 @@ ApplicationWindow {
 
     onActiveChanged: if (active && pane) pane.refreshCutSet()
 
-    // Forget memory-only share credentials (and their mounts) on any exit path.
+    // Forget memory-only share credentials (and their mounts) and release the
+    // follow socket, link and flashed borders on any exit path; SIGTERM,
+    // SIGINT and SIGHUP are routed through a normal quit for the same reason.
     Connections {
         target: Qt.application
         function onAboutToQuit() { Sys.shutdown() }
+    }
+    Connections {
+        target: Sys
+        function onQuitRequested() { Qt.quit() }
     }
 
     // Mouse side buttons (button 8/9). Child MouseAreas don't accept these
@@ -513,6 +612,7 @@ ApplicationWindow {
     Action { id: actNewFolder; text: "Create Folder…"; icon.name: G.folderPlus; shortcut: "Ctrl+Shift+N"; enabled: !!win.pane && !win.readOnly; onTriggered: if (!win.busy()) win.createFolder() }
     Action { id: actNewFile; text: "Empty File…"; icon.name: G.filePlus; enabled: !!win.pane && !win.readOnly; onTriggered: win.createFile(null) }
     Action { id: actTerminal; text: "Open Terminal Here"; icon.name: G.terminal; shortcut: "F4"; enabled: !!win.pane && !win.readOnly; onTriggered: win.reportError(Sys.openTerminal(win.pane.path)) }
+    Action { id: actFollow; text: "Follow Terminal…"; icon.name: G.link; shortcut: "Shift+F4"; onTriggered: if (!win.busy()) win.followTerminal() }
     Action { id: actProperties; text: "Properties…"; icon.name: G.info; shortcut: "Alt+Return"; onTriggered: { const s = win.sel(); win.showProperties(s.length ? s : (win.inTrash ? [] : [win.pane.path])) } }
     Action { id: actCloseTab; text: "Close Tab"; icon.name: G.close; shortcut: "Ctrl+W"; onTriggered: win.closeTab(win.currentTab) }
     Action { id: actQuit; text: "Close Window"; shortcut: "Ctrl+Q"; onTriggered: Qt.quit() }
@@ -638,6 +738,7 @@ ApplicationWindow {
             TMenuItem { action: actNewFolder }
             TemplatesMenu { title: "Create Document"; icon.name: G.filePlus; onCreate: t => win.createFile(t) }
             TMenuItem { action: actTerminal }
+            TMenuItem { action: actFollow }
             TMenuSeparator {}
             TMenuItem { action: actProperties }
             TMenuSeparator {}
@@ -789,6 +890,12 @@ ApplicationWindow {
 
             GlyphButton { action: actReload; glyph: G.reload; tip: "Reload (Ctrl+R)"; text: "" }
             GlyphButton { glyph: G.filter; tip: "Filter (Ctrl+F)"; checked: win.filterVisible; onClicked: actFilter.trigger() }
+            GlyphButton {
+                glyph: G.link
+                tip: Sys.followServer ? "Follow terminal: " + win.followText + " (Shift+F4)" : "Another window is following terminals"
+                checked: win.following
+                onClicked: actFollow.trigger()
+            }
             Rectangle { width: 1; height: 20; color: Theme.dividerOnChrome; Layout.leftMargin: 4; Layout.rightMargin: 4 }
             GlyphButton { glyph: G.grid; tip: "Icon view (Ctrl+1)"; checked: !!win.pane && win.pane.viewMode === 0; onClicked: win.setView(0) }
             GlyphButton { glyph: G.list; tip: "Detailed list (Ctrl+2)"; checked: !!win.pane && win.pane.viewMode === 1; onClicked: win.setView(1) }
@@ -810,6 +917,7 @@ ApplicationWindow {
         TMenuItem { action: actNewTab }
         TMenuItem { action: actNewWindow }
         TMenuItem { action: actNewFolder }
+        TMenuItem { action: actFollow }
         TMenuSeparator {}
         TMenuItem { action: actHidden }
         TMenuItem { action: actSidebar }
@@ -1026,6 +1134,12 @@ ApplicationWindow {
                         font.pointSize: Theme.smallFontSize
                     }
                     TText {
+                        visible: win.following
+                        text: G.link + " " + win.followText
+                        color: Theme.primary
+                        font.pointSize: Theme.smallFontSize
+                    }
+                    TText {
                         visible: appPrefs.showHidden
                         text: G.eye + " hidden"
                         color: Theme.textFaint
@@ -1197,6 +1311,7 @@ ApplicationWindow {
         TMenuItem { action: actNewFolder; visible: !win.readOnly }
         TemplatesMenu { title: "Create Document"; icon.name: G.filePlus; enabled: !win.readOnly; onCreate: t => win.createFile(t) }
         TMenuItem { action: actTerminal; visible: !win.readOnly }
+        TMenuItem { action: actFollow }
         TMenuSeparator {}
         TMenuItem { action: actPaste; visible: !win.readOnly }
         TMenuSeparator {}

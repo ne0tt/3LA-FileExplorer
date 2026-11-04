@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-SpxDialog {
+MilDialog {
     id: d
 
     header: "KEYBOARD"
@@ -32,6 +32,7 @@ SpxDialog {
         ["Ctrl+R / F5", "Reload"],
         ["F9 / Ctrl+M", "Toggle side pane / menubar"],
         ["F4", "Open terminal here"],
+        ["Shift+F4", "Follow a terminal's cd"],
         ["Ctrl+D", "Bookmark current folder"],
         ["Alt+Return", "Properties"],
         ["Ctrl+Q", "Close window"],
@@ -39,8 +40,8 @@ SpxDialog {
         ["Middle click", "Open folder in new tab"]
     ]
 
-    SpxTitle { text: "Keyboard Shortcuts" }
-    SpxText { text: "3LA File Explorer — a Thunar-style file manager in Rust + Qt 6." }
+    MilTitle { text: "Keyboard Shortcuts" }
+    MilText { text: "3LA File Explorer — a Thunar-style file manager in Rust + Qt 6." }
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: Math.min(440, (Overlay.overlay ? Overlay.overlay.height : 800) - 220)
@@ -55,14 +56,14 @@ SpxDialog {
                 required property var modelData
                 width: ListView.view.width
                 height: 26
-                SpxText { text: modelData[0]; color: Theme.primary; Layout.preferredWidth: 280; Layout.fillWidth: false; wrapMode: Text.NoWrap }
-                SpxText { text: modelData[1]; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                MilText { text: modelData[0]; color: Theme.primary; Layout.preferredWidth: 280; Layout.fillWidth: false; wrapMode: Text.NoWrap }
+                MilText { text: modelData[1]; elide: Text.ElideRight; wrapMode: Text.NoWrap }
             }
         }
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Close"; onClicked: d.close() }
+        MilButton { text: "Close"; onClicked: d.close() }
     }
 }

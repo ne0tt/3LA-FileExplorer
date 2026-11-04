@@ -493,7 +493,7 @@ FocusScope {
                 bp.authRequired(bp.path, Sys.basename(bp.path), folder.error)
                 return
             }
-            // Thunar/SPX: a folder we may not read gets a dialog, and we step back.
+            // As in Thunar: a folder we may not read gets a dialog, and we step back.
             if (folder.error.indexOf("Permission denied") >= 0) {
                 const denied = bp.path
                 bp.accessDenied(denied)
@@ -668,7 +668,7 @@ FocusScope {
             text: "This folder is encrypted"
             color: Theme.textDim
         }
-        SpxButton {
+        MilButton {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "Unlock…"
             onClicked: bp.lockedFolderOpened(bp.path)
@@ -693,7 +693,7 @@ FocusScope {
 
     // Abandons the wait; a mount still in flight is ignored when it finishes
     // (and gives up by itself after 40 s).
-    SpxButton {
+    MilButton {
         visible: bp.pendingSmb !== ""
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.verticalCenter

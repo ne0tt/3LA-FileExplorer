@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-SpxDialog {
+MilDialog {
     id: d
 
     property var paths: []
@@ -66,12 +66,12 @@ SpxDialog {
     buttonRow: footer
     onOpened: search.forceActiveFocus()
 
-    SpxTitle {
+    MilTitle {
         text: d.paths.length === 1 ? "Open with" : "Open " + d.paths.length + " files with"
     }
-    SpxSubject { text: d.paths.length === 1 ? Sys.basename(d.paths[0] || "") : "" }
-    SpxLabel { text: d.mime }
-    SpxField {
+    MilSubject { text: d.paths.length === 1 ? Sys.basename(d.paths[0] || "") : "" }
+    MilLabel { text: d.mime }
+    MilField {
         id: search
         Layout.fillWidth: true
         placeholderText: "Search applications…"
@@ -99,7 +99,7 @@ SpxDialog {
             clip: true
             model: d.filtered
             ScrollBar.vertical: TScrollBar {}
-            delegate: SpxRow {
+            delegate: MilRow {
                 id: row
                 required property var modelData
                 width: list.width
@@ -116,8 +116,8 @@ SpxDialog {
                         source: "image://icon/" + (row.modelData.icon || "application-x-executable")
                         asynchronous: true
                     }
-                    SpxText { text: row.modelData.name; color: row.current ? Theme.primary : Theme.text; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-                    SpxLabel {
+                    MilText { text: row.modelData.name; color: row.current ? Theme.primary : Theme.text; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                    MilLabel {
                         text: row.modelData.default ? "Current" : row.modelData.rec ? "Suggested" : ""
                         color: row.modelData.default ? Theme.primary : Theme.textFaint
                     }
@@ -132,24 +132,24 @@ SpxDialog {
             }
         }
     }
-    SpxField {
+    MilField {
         id: command
         Layout.fillWidth: true
         placeholderText: "Or a custom command (e.g. nvim %f)"
         Keys.onReturnPressed: d.launch()
         Keys.onEnterPressed: d.launch()
     }
-    SpxCheck {
+    MilCheck {
         id: makeDefault
         Layout.fillWidth: true
         enabled: command.text.trim().length === 0
         text: "Always open " + d.kindLabel + " files with " + d.chosenName
     }
-    SpxText { text: d.error; visible: text.length > 0; color: Theme.danger; font.pixelSize: 11 }
+    MilText { text: d.error; visible: text.length > 0; color: Theme.danger; font.pixelSize: 11 }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: d.close() }
-        SpxButton { text: "Open"; enabled: d.chosen.length > 0 || command.text.trim().length > 0; onClicked: d.launch() }
+        MilButton { text: "Cancel"; onClicked: d.close() }
+        MilButton { text: "Open"; enabled: d.chosen.length > 0 || command.text.trim().length > 0; onClicked: d.launch() }
     }
 }

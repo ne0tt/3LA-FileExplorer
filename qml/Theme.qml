@@ -67,12 +67,14 @@ QtObject {
     readonly property color selectionInactive: Qt.alpha(accent, 0.55)
     readonly property color focus: primary
     readonly property color dropTarget: accent2
-    readonly property color danger: error
+    // Status colours are fixed rather than taken from the wallpaper, with a
+    // value per mode so each reads on that background: `danger`/`success` for
+    // text and strokes, `dangerFill` behind white text (title bars, buttons).
+    readonly property color danger: dark ? "#ef5350" : "#c62828"
+    readonly property color dangerFill: dark ? "#d32f2f" : "#c62828"
+    readonly property color success: dark ? "#66bb6a" : "#2e7d32"
 
-    readonly property color success: "#9ef0a8"
-    readonly property color cryptRed: "#ff5c5c"
-
-    // File icon colours, as in SPX-FileExplorer: folders in the wallpaper's
+    // File icon colours: folders in the wallpaper's
     // source colour, everything else in a lightened primary.
     readonly property color folderIcon: role("source_color", primaryContainer)
     readonly property color fileIcon: role("primary_light", primary)

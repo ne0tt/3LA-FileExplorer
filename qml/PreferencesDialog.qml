@@ -6,7 +6,7 @@ import ThreeLA.FileExplorer
 // Preferences split into sections picked from a tab column on the left. The
 // page area is as tall as the tallest section, so switching tabs never
 // resizes the card; it only scrolls when the window is too short for that.
-SpxDialog {
+MilDialog {
     id: d
 
     required property var prefs
@@ -35,12 +35,12 @@ SpxDialog {
         onActivated: d.tab = (d.tab + d.tabs.length - 1) % d.tabs.length
     }
 
-    component Heading: SpxLabel {
+    component Heading: MilLabel {
         Layout.topMargin: 6
         color: Theme.primary
     }
 
-    component Check: SpxCheck {
+    component Check: MilCheck {
         Layout.fillWidth: true
     }
 
@@ -58,16 +58,16 @@ SpxDialog {
         signal reset()
 
         spacing: 8
-        SpxLabel { text: st.label; Layout.preferredWidth: 170 }
-        SpxButton { text: "−"; implicitWidth: 32; implicitHeight: 24; enabled: st.canDec; onClicked: st.dec() }
-        SpxText {
+        MilLabel { text: st.label; Layout.preferredWidth: 170 }
+        MilButton { text: "−"; implicitWidth: 32; implicitHeight: 24; enabled: st.canDec; onClicked: st.dec() }
+        MilText {
             text: st.value
             color: Theme.text
             horizontalAlignment: Text.AlignHCenter
             Layout.preferredWidth: 56
         }
-        SpxButton { text: "+"; implicitWidth: 32; implicitHeight: 24; enabled: st.canInc; onClicked: st.inc() }
-        SpxButton { text: st.resetText; implicitHeight: 24; visible: st.resettable; onClicked: st.reset() }
+        MilButton { text: "+"; implicitWidth: 32; implicitHeight: 24; enabled: st.canInc; onClicked: st.inc() }
+        MilButton { text: st.resetText; implicitHeight: 24; visible: st.resettable; onClicked: st.reset() }
         Item { Layout.fillWidth: true }
     }
 
@@ -82,7 +82,7 @@ SpxDialog {
 
             Repeater {
                 model: d.tabs
-                SpxRow {
+                MilRow {
                     id: tabRow
                     required property var modelData
                     required property int index
@@ -156,13 +156,13 @@ SpxDialog {
                 // ── View ──────────────────────────────────────────────
                 ColumnLayout {
                     spacing: 6
-                    SpxTitle { text: "View" }
+                    MilTitle { text: "View" }
                     RowLayout {
                         spacing: 8
-                        SpxLabel { text: "Default view"; Layout.preferredWidth: 170 }
+                        MilLabel { text: "Default view"; Layout.preferredWidth: 170 }
                         Repeater {
                             model: ["Icons", "Details", "Compact"]
-                            SpxButton {
+                            MilButton {
                                 required property string modelData
                                 required property int index
                                 text: modelData
@@ -201,7 +201,7 @@ SpxDialog {
                 // ── Appearance ────────────────────────────────────────
                 ColumnLayout {
                     spacing: 6
-                    SpxTitle { text: "Appearance" }
+                    MilTitle { text: "Appearance" }
                     Heading { text: "Text" }
                     Stepper {
                         label: "Font size"
@@ -231,7 +231,7 @@ SpxDialog {
                     Heading { text: "Dialogs" }
                     Check { text: "3LA-MilSpec borders (chamfered corners)"; checked: d.prefs.milSpecBorders; onToggled: d.prefs.milSpecBorders = checked }
                     Heading { text: "Theme" }
-                    SpxText {
+                    MilText {
                         Layout.fillWidth: true
                         color: Theme.textFaint
                         text: "Colours follow matugen live via ~/.config/3la-fileexplorer/colors.json. "
@@ -243,7 +243,7 @@ SpxDialog {
                 // ── Dates ─────────────────────────────────────────────
                 ColumnLayout {
                     spacing: 6
-                    SpxTitle { text: "Dates" }
+                    MilTitle { text: "Dates" }
                     Heading { text: "Date format" }
                     Repeater {
                         model: [
@@ -253,7 +253,7 @@ SpxDialog {
                             { label: "dd Mon yyyy HH:mm", fmt: "%d %b %Y %H:%M" },
                             { label: "Relative (Today, Yesterday…)", fmt: "relative" }
                         ]
-                        SpxRow {
+                        MilRow {
                             id: fmtRow
                             required property var modelData
                             Layout.fillWidth: true
@@ -262,8 +262,8 @@ SpxDialog {
                             hot: fmtMa.containsMouse
                             RowLayout {
                                 anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
-                                SpxText { text: fmtRow.modelData.label; color: fmtRow.current ? Theme.primary : Theme.text; wrapMode: Text.NoWrap }
-                                SpxLabel { text: Sys.previewDate(fmtRow.modelData.fmt) }
+                                MilText { text: fmtRow.modelData.label; color: fmtRow.current ? Theme.primary : Theme.text; wrapMode: Text.NoWrap }
+                                MilLabel { text: Sys.previewDate(fmtRow.modelData.fmt) }
                             }
                             MouseArea {
                                 id: fmtMa
@@ -280,8 +280,8 @@ SpxDialog {
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         spacing: 10
-                        SpxLabel { text: "Custom" }
-                        SpxField {
+                        MilLabel { text: "Custom" }
+                        MilField {
                             id: customFmt
                             Layout.fillWidth: true
                             text: d.prefs.dateFormat
@@ -289,7 +289,7 @@ SpxDialog {
                             onTextEdited: if (Sys.previewDate(text)) d.prefs.dateFormat = text
                         }
                     }
-                    SpxText {
+                    MilText {
                         readonly property string sample: Sys.previewDate(customFmt.text)
                         text: sample ? "Preview: " + sample : "Invalid pattern (see `man strftime`)"
                         color: sample ? Theme.textFaint : Theme.danger
@@ -301,7 +301,7 @@ SpxDialog {
                 // ── Behaviour ─────────────────────────────────────────
                 ColumnLayout {
                     spacing: 6
-                    SpxTitle { text: "Behaviour" }
+                    MilTitle { text: "Behaviour" }
                     Heading { text: "Navigation" }
                     Check { text: "Single click to activate items"; checked: d.prefs.singleClick; onToggled: d.prefs.singleClick = checked }
                     Check { text: "Always show the tab bar"; checked: d.prefs.alwaysShowTabs; onToggled: d.prefs.alwaysShowTabs = checked }
@@ -314,8 +314,8 @@ SpxDialog {
         }
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Close"; onClicked: d.close() }
+        MilButton { text: "Close"; onClicked: d.close() }
     }
 }

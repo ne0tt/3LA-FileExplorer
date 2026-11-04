@@ -5,7 +5,7 @@ import ThreeLA.FileExplorer
 
 // Password prompt for encrypting (password + confirmation, strength hint) and
 // decrypting. Fields are cleared whenever the dialog closes.
-SpxDialog {
+MilDialog {
     id: d
 
     property bool encrypting: false
@@ -61,16 +61,16 @@ SpxDialog {
     onOpened: pw.forceActiveFocus()
     onClosed: { wipe(); acceptFn = null }
 
-    SpxTitle { text: d.titleText }
-    SpxSubject { text: d.subject }
-    SpxText {
+    MilTitle { text: d.titleText }
+    MilSubject { text: d.subject }
+    MilText {
         Layout.fillWidth: true
         color: Theme.textFaint
         text: d.encrypting
             ? "The originals are deleted once the encrypted copy is verified. Without this password the data cannot be recovered."
             : "Enter the password used to encrypt it."
     }
-    SpxField {
+    MilField {
         id: pw
         Layout.fillWidth: true
         placeholderText: "Password"
@@ -80,7 +80,7 @@ SpxDialog {
         Keys.onReturnPressed: d.encrypting ? pw2.forceActiveFocus() : d.submit()
         Keys.onEnterPressed: d.encrypting ? pw2.forceActiveFocus() : d.submit()
     }
-    SpxField {
+    MilField {
         id: pw2
         visible: d.encrypting
         Layout.fillWidth: true
@@ -93,25 +93,25 @@ SpxDialog {
     }
     RowLayout {
         Layout.fillWidth: true
-        SpxCheck { id: reveal; text: "Show password" }
+        MilCheck { id: reveal; text: "Show password" }
         Item { Layout.fillWidth: true }
-        SpxLabel {
+        MilLabel {
             visible: d.encrypting && pw.text.length > 0
             text: ["Too short", "Weak", "Fair", "Strong"][d.strength]
             color: [Theme.danger, Theme.danger, Theme.accent2, Theme.success][d.strength]
         }
     }
-    SpxText {
+    MilText {
         text: d.error
         visible: text.length > 0
         color: Theme.danger
         font.pixelSize: 11
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: d.close() }
-        SpxButton {
+        MilButton { text: "Cancel"; onClicked: d.close() }
+        MilButton {
             text: d.encrypting ? "Encrypt" : "Decrypt"
             destructive: d.encrypting
             enabled: pw.text.length > 0

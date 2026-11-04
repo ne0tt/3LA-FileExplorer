@@ -58,7 +58,7 @@ Popup {
 
     Overlay.modal: Rectangle { color: "#d0000000" }
 
-    background: SpxCard {
+    background: MilCard {
         id: card
         header: "PREVIEW"
         tag: d.isVideo ? "VIDEO" : d.isPdf ? "PDF" : "IMAGE"

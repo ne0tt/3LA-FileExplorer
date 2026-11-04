@@ -7,13 +7,51 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::iter;
-use std::path::Path;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use age::secrecy::SecretString;
 
 pub const VAULT: &str = ".3la-vault.age";
 /// Names this module creates inside a folder; never packed into a vault.
 const OWN_PREFIX: &str = ".3la-";
+
+/// The running executable and the launch directory; `None` if either
+/// couldn't be resolved, which refuses every encryption.
+static PROTECTED: OnceLock<Option<Vec<PathBuf>>> = OnceLock::new();
+
+/// Records the paths `protects` guards. Call first thing in `main`, before
+/// the binary can be replaced or the working directory changed.
+pub fn init_protected() {
+    PROTECTED.get_or_init(|| {
+        let exe = fs::canonicalize(std::env::current_exe().ok()?).ok()?;
+        let cwd = fs::canonicalize(std::env::current_dir().ok()?).ok()?;
+        Some(vec![exe, cwd])
+    });
+}
+
+/// Whether encrypting `src` would encrypt the application itself: `src` is
+/// the executable, the launch directory, or a folder above either of them.
+pub fn protects(src: &Path) -> bool {
+    protects_in(PROTECTED.get().and_then(|p| p.as_deref()), src)
+}
+
+fn protects_in(protected: Option<&[PathBuf]>, src: &Path) -> bool {
+    protected.is_none_or(|p| shielded(src, p))
+}
+
+/// Fails closed: a path that can't be resolved counts as protected. The
+/// dev/inode comparison catches bind mounts that canonicalizing misses.
+fn shielded(src: &Path, protected: &[PathBuf]) -> bool {
+    let (Ok(canon), Ok(meta)) = (fs::canonicalize(src), fs::metadata(src)) else {
+        return true;
+    };
+    protected.iter().any(|p| {
+        p.starts_with(&canon)
+            || p.ancestors().any(|a| fs::metadata(a).is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino()))
+    })
+}
 
 #[derive(Debug)]
 pub enum CryptError {
@@ -236,6 +274,41 @@ mod tests {
             encrypt_file(&src, &pass, &root.join("c.age"), &mut stop),
             Err(CryptError::Cancelled)
         ));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn protected_paths() {
+        let root = scratch("guard");
+        let app = root.join("a/b/app");
+        let work = root.join("a/b/work");
+        fs::create_dir_all(app.join("other")).unwrap();
+        fs::create_dir_all(work.join("sub")).unwrap();
+        fs::create_dir_all(root.join("a/bx")).unwrap();
+        fs::write(app.join("bin"), "exe").unwrap();
+        std::os::unix::fs::symlink(root.join("a"), root.join("alias")).unwrap();
+        let root = fs::canonicalize(&root).unwrap();
+        let prot = [root.join("a/b/app/bin"), root.join("a/b/work")];
+        for p in [
+            root.clone(),
+            root.join("a"),
+            root.join("a/b"),
+            root.join("a/b/app"),
+            root.join("a/b/app/bin"),
+            root.join("a/b/work"),
+            root.join("a/b/./work"),
+            root.join("alias"),
+            root.join("alias/b"),
+            root.join("missing"),
+            Path::new("/").to_path_buf(),
+        ] {
+            assert!(shielded(&p, &prot), "{} should be protected", p.display());
+        }
+        for p in [root.join("a/b/app/other"), root.join("a/bx"), root.join("a/b/work/sub")] {
+            assert!(!shielded(&p, &prot), "{} should be allowed", p.display());
+        }
+        assert!(protects_in(None, &root.join("a/bx")));
+        assert!(!protects_in(Some(&prot), &root.join("a/bx")));
         fs::remove_dir_all(&root).unwrap();
     }
 }

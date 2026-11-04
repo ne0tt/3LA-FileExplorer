@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
 // The destination filesystem refused a symlink (SMB, FAT…): skip it or abort.
-SpxDialog {
+MilDialog {
     id: d
 
     property string name: ""
@@ -35,15 +35,15 @@ SpxDialog {
         }
     }
 
-    SpxTitle { text: "Symlinks not supported" }
-    SpxSubject { text: d.name }
-    SpxText { text: "The destination cannot store symbolic links. Skip it?" }
-    SpxText { text: d.destination; color: Theme.textFaint; wrapMode: Text.WrapAnywhere }
+    MilTitle { text: "Symlinks not supported" }
+    MilSubject { text: d.name }
+    MilText { text: "The destination cannot store symbolic links. Skip it?" }
+    MilText { text: d.destination; color: Theme.textFaint; wrapMode: Text.WrapAnywhere }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: d.answer(FileOps.Cancel) }
-        SpxButton { text: "Skip"; onClicked: d.answer(FileOps.Skip) }
-        SpxButton { text: "Skip All"; onClicked: d.answer(FileOps.SkipAll) }
+        MilButton { text: "Cancel"; onClicked: d.answer(FileOps.Cancel) }
+        MilButton { text: "Skip"; onClicked: d.answer(FileOps.Skip) }
+        MilButton { text: "Skip All"; onClicked: d.answer(FileOps.SkipAll) }
     }
 }

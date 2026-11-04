@@ -566,7 +566,7 @@ impl qobject::FolderModel {
                     }
                     if local && e.is_dir && !e.is_link && Path::new(&e.path).join(crate::crypt::VAULT).is_file() {
                         // Its only entry is the vault; an item count would mislead.
-                        e.glyph = crate::icons::SPX_FOLDER_LOCKED;
+                        e.glyph = crate::icons::ENTRY_FOLDER_LOCKED;
                         e.type_text = fsutil::intern("Encrypted folder");
                         e.child_count = None;
                         continue;

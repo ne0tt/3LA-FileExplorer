@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// Generic SPX confirmation / notice. ask({ header, tag, title, subject, message, detail,
+// Generic confirmation / notice. ask({ header, tag, title, subject, message, detail,
 // acceptText, cancelText ("" hides it), danger, defaultAccept, onAccept }).
-SpxDialog {
+MilDialog {
     id: d
 
     property string titleText: ""
@@ -33,10 +33,10 @@ SpxDialog {
     cardWidth: 460
     buttonRow: footer
 
-    SpxTitle { text: d.titleText; visible: text.length > 0 }
-    SpxSubject { text: d.subject }
-    SpxText { text: d.message; visible: text.length > 0 }
-    SpxText {
+    MilTitle { text: d.titleText; visible: text.length > 0 }
+    MilSubject { text: d.subject }
+    MilText { text: d.message; visible: text.length > 0 }
+    MilText {
         text: d.detail
         visible: text.length > 0
         color: Theme.textFaint
@@ -45,14 +45,14 @@ SpxDialog {
         elide: Text.ElideRight
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton {
+        MilButton {
             text: d.cancelText
             visible: d.cancelText.length > 0
             onClicked: d.close()
         }
-        SpxButton {
+        MilButton {
             text: d.acceptText
             destructive: d.danger
             onClicked: {

@@ -77,53 +77,53 @@ pub fn for_folder_path(path: &str) -> &'static str {
     }
 }
 
-// File icons, matching SPX-FileExplorer: a small set of Font Awesome glyphs
+// File icons: a small set of Font Awesome glyphs
 // chosen from the extension-derived mime type.
-pub const SPX_FOLDER: &str = "\u{F07B}";
-const SPX_IMAGE: &str = "\u{F03E}";
-const SPX_VIDEO: &str = "\u{F03D}";
-const SPX_AUDIO: &str = "\u{F001}";
-const SPX_TEXT: &str = "\u{F15C}";
-const SPX_PDF: &str = "\u{F1C1}";
-const SPX_ARCHIVE: &str = "\u{F1C6}";
-const SPX_DATA: &str = "\u{F1C9}";
-const SPX_CONFIG: &str = "\u{F013}";
-const SPX_FILE: &str = "\u{F15B}";
+pub const ENTRY_FOLDER: &str = "\u{F07B}";
+const ENTRY_IMAGE: &str = "\u{F03E}";
+const ENTRY_VIDEO: &str = "\u{F03D}";
+const ENTRY_AUDIO: &str = "\u{F001}";
+const ENTRY_TEXT: &str = "\u{F15C}";
+const ENTRY_PDF: &str = "\u{F1C1}";
+const ENTRY_ARCHIVE: &str = "\u{F1C6}";
+const ENTRY_DATA: &str = "\u{F1C9}";
+const ENTRY_CONFIG: &str = "\u{F013}";
+const ENTRY_FILE: &str = "\u{F15B}";
 /// Material "file-lock" / "folder-lock": encrypted items.
-const SPX_FILE_LOCKED: &str = "\u{F0221}";
-pub const SPX_FOLDER_LOCKED: &str = "\u{F0250}";
+const ENTRY_FILE_LOCKED: &str = "\u{F0221}";
+pub const ENTRY_FOLDER_LOCKED: &str = "\u{F0250}";
 
-/// Returns (glyph, category) the way SPX-FileExplorer picks its icon, from
+/// Returns (glyph, category) for a file or folder, from
 /// `ext_mime` (the mime type guessed from the name alone). The category
 /// drives thumbnails and colours in QML.
 pub fn for_entry(e: &Entry, ext_mime: &str) -> (&'static str, &'static str) {
     if e.is_dir {
-        return (SPX_FOLDER, "folder");
+        return (ENTRY_FOLDER, "folder");
     }
     if e.name.to_lowercase().ends_with(".age") {
-        return (SPX_FILE_LOCKED, "encrypted");
+        return (ENTRY_FILE_LOCKED, "encrypted");
     }
     let mime = ext_mime.to_lowercase();
     let has = |tokens: &[&str]| tokens.iter().any(|t| mime.contains(t));
     if mime.starts_with("image/") {
-        (SPX_IMAGE, "image")
+        (ENTRY_IMAGE, "image")
     } else if mime.starts_with("video/") {
-        (SPX_VIDEO, "video")
+        (ENTRY_VIDEO, "video")
     } else if mime.starts_with("audio/") {
-        (SPX_AUDIO, "audio")
+        (ENTRY_AUDIO, "audio")
     } else if mime.starts_with("text/") {
-        (SPX_TEXT, "text")
+        (ENTRY_TEXT, "text")
     } else if mime.contains("pdf") {
-        (SPX_PDF, "document")
+        (ENTRY_PDF, "document")
     } else if has(&["zip", "archive", "compressed", "tar", "gz"]) {
-        (SPX_ARCHIVE, "archive")
+        (ENTRY_ARCHIVE, "archive")
     } else if has(&["json", "xml", "yaml"]) {
-        (SPX_DATA, "config")
+        (ENTRY_DATA, "config")
     } else if has(&["executable", "x-elf"]) {
-        (SPX_CONFIG, "exec")
+        (ENTRY_CONFIG, "exec")
     } else if [".md", ".txt", ".rst"].iter().any(|x| e.name.to_lowercase().ends_with(x)) {
-        (SPX_TEXT, "text")
+        (ENTRY_TEXT, "text")
     } else {
-        (SPX_FILE, "file")
+        (ENTRY_FILE, "file")
     }
 }

@@ -1,0 +1,30 @@
+# Sample matugen config for 3LA File Explorer.
+#
+# Merge these two sections into ~/.config/matugen/config.toml (or run matugen
+# with `-c` pointing at a copy of this file), then copy the template next to
+# it:
+#
+#   install -Dm644 matugen/3la-fileexplorer-colors.json \
+#       ~/.config/matugen/templates/3la-fileexplorer-colors.json
+#
+# install.sh does that copy for you when ~/.config/matugen/templates/ exists.
+
+[config]
+# Used when matugen is given no image or colour.
+fallback_color = "#29eff1"
+
+# The app's two signature colours. `blend = false` keeps them exactly as
+# written; the template reads them as accent_source / accent2_source.
+# Both must be defined or matugen cannot render the template.
+[config.custom_colors]
+accent = { color = "#690005", blend = false }   # selection, title bars, menus
+accent2 = { color = "#b38000", blend = false }  # drop targets, "fair" password
+
+[templates.3la-fileexplorer]
+input_path = '~/.config/matugen/templates/3la-fileexplorer-colors.json'
+output_path = '~/.config/3la-fileexplorer/colors.json'
+# No post_hook needed: the app watches colors.json and recolours live.
+
+# Try it:
+#   matugen image ~/Pictures/wallpaper.png -c matugen/config.example.toml
+#   matugen color hex "#b55d1f" -m light -c matugen/config.example.toml

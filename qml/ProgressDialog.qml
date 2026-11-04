@@ -3,10 +3,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// SPX transfer panel: block map on the left, live stats on the right. Shown
+// Transfer panel: block map on the left, live stats on the right. Shown
 // for any FileOps job that runs longer than a moment; "Hide" sends it to the
 // background (the status bar keeps showing the percentage).
-SpxDialog {
+MilDialog {
     id: d
 
     // Job finished successfully; "completed" waits for the blocks to catch up.
@@ -152,7 +152,7 @@ SpxDialog {
             height: parent.height
             running: d.visible
             progress: d.shown
-            accent: d.kindLatched === "decrypt" ? Theme.success : d.kindLatched === "encrypt" ? Theme.cryptRed : d.tone
+            accent: d.kindLatched === "decrypt" ? Theme.success : d.kindLatched === "encrypt" ? Theme.danger : d.tone
             frontier: !d.cancelling && !d.completed
         }
 
@@ -217,24 +217,24 @@ SpxDialog {
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
             }
-            SpxStat {
+            MilStat {
                 Layout.topMargin: 6
                 label: d.byteMode ? "TRANSFERRED" : "ITEMS"
                 value: d.fmtAmount(d.done) + " / " + d.fmtAmount(d.total)
             }
-            SpxStat {
+            MilStat {
                 label: "SPEED"
                 value: d.completed ? "avg " + d.fmtRate(d.done / Math.max(d.elapsed, 0.001)) : d.fmtRate(d.rate)
             }
-            SpxStat {
+            MilStat {
                 label: "REMAINING"
                 value: d.completed ? "0:00" : d.fmtClock(FileOps.etaSeconds)
             }
-            SpxStat {
+            MilStat {
                 label: "ELAPSED"
                 value: d.fmtClock(d.elapsed)
             }
-            SpxStat {
+            MilStat {
                 visible: FileOps.queued > 0
                 label: "QUEUED"
                 value: FileOps.queued + " job" + (FileOps.queued === 1 ? "" : "s")
@@ -243,17 +243,17 @@ SpxDialog {
         }
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
         opacity: d.completed ? 0 : 1
-        SpxButton {
+        MilButton {
             text: "Hide"
             onClicked: {
                 d.hiddenByUser = true
                 d.close()
             }
         }
-        SpxButton {
+        MilButton {
             text: d.cancelling ? "Cancelling…" : "Cancel"
             destructive: d.destructive
             enabled: !d.cancelling

@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
 // Answers FileOps.conflict(); the worker thread blocks until we resolve.
-SpxDialog {
+MilDialog {
     id: d
 
     property string source: ""
@@ -21,6 +21,8 @@ SpxDialog {
 
     header: "CONFLICT"
     tag: "ATTENTION"
+    // Replace overwrites the existing item.
+    danger: true
     cardWidth: 720
     buttonRow: footer
     // Above the progress panel, which may open after this prompt.
@@ -54,7 +56,7 @@ SpxDialog {
             id: col
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
             spacing: 3
-            SpxLabel { text: fc.label; Layout.bottomMargin: 3 }
+            MilLabel { text: fc.label; Layout.bottomMargin: 3 }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
@@ -67,17 +69,17 @@ SpxDialog {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    SpxText { text: fc.info.name || ""; font.bold: true; color: Theme.text; wrapMode: Text.WrapAnywhere }
-                    SpxText { text: (fc.info.type || "") + " · " + (fc.info.size || ""); color: Theme.textFaint; font.pixelSize: 11; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-                    SpxText { text: fc.info.modified || ""; color: Theme.textFaint; font.pixelSize: 11; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                    MilText { text: fc.info.name || ""; font.bold: true; color: Theme.text; wrapMode: Text.WrapAnywhere }
+                    MilText { text: (fc.info.type || "") + " · " + (fc.info.size || ""); color: Theme.textFaint; font.pixelSize: 11; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                    MilText { text: fc.info.modified || ""; color: Theme.textFaint; font.pixelSize: 11; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                 }
             }
         }
     }
 
-    SpxTitle { text: "Name conflict" }
-    SpxSubject { text: Sys.basename(d.target) }
-    SpxText {
+    MilTitle { text: "Name conflict" }
+    MilSubject { text: Sys.basename(d.target) }
+    MilText {
         text: "already exists in \"" + Sys.parent(d.target) + "\"."
         wrapMode: Text.WrapAnywhere
     }
@@ -87,19 +89,19 @@ SpxDialog {
         FileCard { label: "On target"; info: d.existing }
         FileCard { label: "Incoming"; info: d.incoming }
     }
-    SpxCheck {
+    MilCheck {
         id: applyAll
         Layout.fillWidth: true
         text: "Apply Skip / Keep Both / Replace to all remaining conflicts"
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: { d.answered = true; d.close(); FileOps.resolveConflict(FileOps.Cancel) } }
-        SpxButton { text: "Skip"; onClicked: d.answer(FileOps.Skip, FileOps.SkipAll) }
-        SpxButton { text: "Skip All"; onClicked: d.answer(FileOps.SkipAll, FileOps.SkipAll) }
-        SpxButton { text: "Keep Both"; onClicked: d.answer(FileOps.KeepBoth, FileOps.KeepBothAll) }
-        SpxButton { text: "Replace All"; destructive: true; onClicked: d.answer(FileOps.ReplaceAll, FileOps.ReplaceAll) }
-        SpxButton { text: "Replace"; destructive: true; onClicked: d.answer(FileOps.Replace, FileOps.ReplaceAll) }
+        MilButton { text: "Cancel"; onClicked: { d.answered = true; d.close(); FileOps.resolveConflict(FileOps.Cancel) } }
+        MilButton { text: "Skip"; onClicked: d.answer(FileOps.Skip, FileOps.SkipAll) }
+        MilButton { text: "Skip All"; onClicked: d.answer(FileOps.SkipAll, FileOps.SkipAll) }
+        MilButton { text: "Keep Both"; onClicked: d.answer(FileOps.KeepBoth, FileOps.KeepBothAll) }
+        MilButton { text: "Replace All"; destructive: true; onClicked: d.answer(FileOps.ReplaceAll, FileOps.ReplaceAll) }
+        MilButton { text: "Replace"; destructive: true; onClicked: d.answer(FileOps.Replace, FileOps.ReplaceAll) }
     }
 }

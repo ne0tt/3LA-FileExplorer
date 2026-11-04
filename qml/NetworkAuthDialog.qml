@@ -2,10 +2,10 @@ import QtQuick
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// SPX "NETWORK AUTH": credentials for an SMB server. By default they live in
+// "NETWORK AUTH": credentials for an SMB server. By default they live in
 // memory for this run only; "Remember" stores them in the login keyring.
 // They are fed to gio/smbclient/secret-tool via stdin/env, never as arguments.
-SpxDialog {
+MilDialog {
     id: d
 
     property string uri: ""
@@ -51,15 +51,15 @@ SpxDialog {
         if (f) f()
     }
 
-    SpxTitle { text: "Connect to " + d.host }
-    SpxText { text: d.uri; color: Theme.textFaint; wrapMode: Text.WrapAnywhere }
-    SpxText {
+    MilTitle { text: "Connect to " + d.host }
+    MilText { text: d.uri; color: Theme.textFaint; wrapMode: Text.WrapAnywhere }
+    MilText {
         visible: d.hint.length > 0
         text: d.hint
         Layout.fillWidth: true
         wrapMode: Text.Wrap
     }
-    SpxText {
+    MilText {
         visible: d.message.length > 0 && d.message.indexOf("Authentication required") !== 0
         text: d.message
         color: Theme.danger
@@ -74,21 +74,21 @@ SpxDialog {
         enabled: !anonymous.checked
         opacity: enabled ? 1 : 0.45
 
-        SpxLabel { text: "User" }
-        SpxField { id: user; Layout.fillWidth: true; Keys.onReturnPressed: d.connect() }
-        SpxLabel { text: "Domain" }
-        SpxField { id: domain; Layout.fillWidth: true; Keys.onReturnPressed: d.connect() }
-        SpxLabel { text: "Password" }
-        SpxField {
+        MilLabel { text: "User" }
+        MilField { id: user; Layout.fillWidth: true; Keys.onReturnPressed: d.connect() }
+        MilLabel { text: "Domain" }
+        MilField { id: domain; Layout.fillWidth: true; Keys.onReturnPressed: d.connect() }
+        MilLabel { text: "Password" }
+        MilField {
             id: password
             Layout.fillWidth: true
             echoMode: TextInput.Password
             Keys.onReturnPressed: d.connect()
         }
     }
-    SpxCheck { id: anonymous; text: "Connect anonymously (guest)"; Layout.fillWidth: true }
-    SpxCheck { id: remember; text: "Remember my credentials"; Layout.fillWidth: true }
-    SpxText {
+    MilCheck { id: anonymous; text: "Connect anonymously (guest)"; Layout.fillWidth: true }
+    MilCheck { id: remember; text: "Remember my credentials"; Layout.fillWidth: true }
+    MilText {
         text: remember.checked
             ? "Stored encrypted in your login keyring (Secret Service) and reused next time."
             : "Forgotten when the app closes; shares opened with them are unmounted on exit."
@@ -96,9 +96,9 @@ SpxDialog {
         font.pixelSize: 11
     }
 
-    SpxFooter {
+    MilFooter {
         id: footer
-        SpxButton { text: "Cancel"; onClicked: d.close() }
-        SpxButton { text: "Connect"; onClicked: d.connect() }
+        MilButton { text: "Cancel"; onClicked: d.close() }
+        MilButton { text: "Connect"; onClicked: d.connect() }
     }
 }
