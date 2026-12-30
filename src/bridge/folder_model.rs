@@ -94,7 +94,7 @@ pub mod qobject {
         #[qinvokable]
         fn ordered(self: &FolderModel, paths: &QStringList) -> QStringList;
 
-        /// JSON [{path, name, video}] of the pictures and videos in view order.
+        /// JSON [{path, name, video, audio, pdf}] of the previewable files in view order.
         #[qinvokable]
         #[cxx_name = "mediaItems"]
         fn media_items(self: &FolderModel) -> QString;
@@ -810,12 +810,18 @@ impl qobject::FolderModel {
         let v: Vec<_> = self
             .entries
             .iter()
-            .filter(|e| e.mime.starts_with("image/") || e.mime.starts_with("video/") || &*e.mime == "application/pdf")
+            .filter(|e| {
+                e.mime.starts_with("image/")
+                    || e.mime.starts_with("video/")
+                    || e.mime.starts_with("audio/")
+                    || &*e.mime == "application/pdf"
+            })
             .map(|e| {
                 serde_json::json!({
                     "path": e.path,
                     "name": e.name,
                     "video": e.mime.starts_with("video/"),
+                    "audio": e.mime.starts_with("audio/"),
                     "pdf": &*e.mime == "application/pdf",
                 })
             })

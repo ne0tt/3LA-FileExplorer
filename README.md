@@ -28,6 +28,7 @@ Optional:
 | Arch package | Enables |
 |---|---|
 | `libarchive` | extract / compress (`bsdtar`) |
+| `fuse2` | running AppImages |
 | `smbclient` | SMB network browsing (`smbclient`, `nmblookup`) |
 | `gvfs-smb` | mounting SMB shares |
 | `libsecret` | saving SMB passwords in the keyring (`secret-tool`) |
@@ -163,6 +164,12 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
 - Properties: type, size (computed in the background), dates, free space,
   owner / group, permission editing (optionally recursive)
 - Archives: Extract Here, or compress to zip / tar.gz / tar.xz / tar.zst / tar
+- AppImages (type 2): double-click runs an executable one and offers to make a
+  downloaded one executable first; Make Executable, Extract (the squashfs is
+  read in-process, the AppImage is never run to unpack it), and Add to /
+  Remove from Launcher, which writes an `appimagekit_<md5>` entry and the
+  bundled icon under `~/.local/share` pointing at the file where it lies.
+  Running needs `fuse2`
 - Password encryption in the [age](https://age-encryption.org) format: a file
   becomes `<name>.age`, a folder is locked into a `VAULT` file. Both can be
   decrypted with the standard `age -d` tool
@@ -288,6 +295,7 @@ Everything lives in `~/.config/3la-fileexplorer/`:
 | `src/fsutil.rs`, `src/icons.rs`, `src/apps.rs` | stat / sort / format helpers, Nerd Font icon map, `.desktop` / `gio` integration |
 | `src/config.rs` | config paths, one-time migration, per-folder view store |
 | `src/archive.rs`, `src/crypt.rs` | archive handling (`bsdtar`), age encryption of files and folder vaults |
+| `src/appimage.rs` | AppImage detection, run, squashfs extraction, launcher integration |
 | `src/smb.rs` | SMB discovery, share listing, gvfs mounting, keyring credentials |
 | `src/terminals.rs` | follow-terminal socket, zsh session discovery (`/proc` + `hyprctl`) |
 | `src/trashdir.rs` | trash listing that avoids triggering automounts |

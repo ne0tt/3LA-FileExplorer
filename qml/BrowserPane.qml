@@ -69,6 +69,8 @@ FocusScope {
     signal transferRequested(bool move, var paths, string target)
     // Encrypted items: .age files opened, or a locked folder shown.
     signal decryptRequested(var paths)
+    // Double-clicked AppImages that aren't executable yet.
+    signal appImagesNeedExec(var paths)
     signal lockedFolderOpened(string path)
 
     // Folder already prompted for, so a cancelled prompt isn't repeated on
@@ -288,7 +290,16 @@ FocusScope {
         // Locked folders and .age files are unlocked in place, not entered.
         const dirs = paths.filter(p => isDir(p) && !FileOps.isLocked(p))
         const sealed = paths.filter(p => !dirs.includes(p) && (/\.age$/i.test(p) || isDir(p)))
-        const files = paths.filter(p => !dirs.includes(p) && !sealed.includes(p))
+        const rest = paths.filter(p => !dirs.includes(p) && !sealed.includes(p))
+        // AppImages run instead of opening; the suffix test spares other files a read.
+        const appImages = rest.map(p => /\.appimage$/i.test(p) ? parseOr(Sys.appImage(p), null) : null)
+        const files = rest.filter((p, i) => !appImages[i])
+        const blocked = rest.filter((p, i) => appImages[i] && !appImages[i].exec)
+        for (const p of rest.filter((p, i) => appImages[i]?.exec)) {
+            const err = Sys.runAppImage(p)
+            if (err) message(err)
+        }
+        if (blocked.length) appImagesNeedExec(blocked)
         if (sealed.length) decryptRequested(sealed)
         if (files.length) {
             const err = Sys.openPaths(files)
@@ -435,11 +446,11 @@ FocusScope {
             event.accepted = true
             return
         }
-        // Space previews a selected picture, video or PDF (Ctrl+Space still toggles).
+        // Space previews a selected picture, video, audio file or PDF (Ctrl+Space still toggles).
         if (event.key === Qt.Key_Space && !event.modifiers && selectedCount === 1 && !isTrash) {
             const p = selectedPaths()[0]
             const mime = folder.mimeAt(folder.rowOf(p))
-            if (mime.startsWith("image/") || mime.startsWith("video/") || mime === "application/pdf") {
+            if (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") || mime === "application/pdf") {
                 previewRequested(p)
                 event.accepted = true
                 return

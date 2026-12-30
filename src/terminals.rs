@@ -294,6 +294,10 @@ pub fn flash_window(address: String, on: bool) {
         let (tx, rx) = mpsc::channel::<(String, bool)>();
         std::thread::spawn(move || {
             for (address, on) in rx {
+                let address = if address.is_empty() { own_address() } else { address };
+                if !valid_address(&address) {
+                    continue;
+                }
                 let value = if on { active_border(&address) } else { Some(RESTORE.to_owned()) };
                 let Some(value) = value else { continue };
                 // Held across the call so `release` can't restore in between,
@@ -314,9 +318,23 @@ pub fn flash_window(address: String, on: bool) {
         });
         tx
     });
-    if valid_address(&address) && !CLOSED.load(Ordering::SeqCst) {
+    if (address.is_empty() || valid_address(&address)) && !CLOSED.load(Ordering::SeqCst) {
         let _ = tx.send((address, on));
     }
+}
+
+/// This process's Hyprland window ("" if it has none).
+fn own_address() -> String {
+    hypr_clients()
+        .get(&i64::from(std::process::id()))
+        .and_then(|c| c["address"].as_str())
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// `flash_window` for this process's own window, looked up on the flash thread.
+pub fn flash_own_window(on: bool) {
+    flash_window(String::new(), on);
 }
 
 fn peer(s: &UnixStream) -> Option<libc::ucred> {

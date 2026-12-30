@@ -19,9 +19,11 @@ Rectangle {
     property var collapsed: ({})
     // Saved order of the Computer entries (paths); unknown entries go last.
     property var placeOrder: []
+    // Computer entries the user removed from the sidebar (paths).
+    property var hiddenPlaces: []
 
     readonly property var places: {
-        const list = parse(Sys.placesJson)
+        const list = parse(Sys.placesJson).filter(p => hiddenPlaces.indexOf(p.path) < 0)
         const rank = p => { const i = placeOrder.indexOf(p.path); return i < 0 ? 1000 + list.indexOf(p) : i }
         return list.slice().sort((a, b) => rank(a) - rank(b))
     }
@@ -212,14 +214,22 @@ Rectangle {
         readonly property string target: kind === "device" || kind === "network" ? (item.mountPoint || "") : item.path
         readonly property bool active: target !== "" && (target === side.currentPath || target === side.currentDisplay)
 
+        readonly property color fill: active ? Theme.selection : ema.containsMouse || drop.containsDrag ? Theme.hover : "transparent"
+        readonly property int edge: drop.containsDrag ? 2 : 0
+
         width: parent ? parent.width : 0
         height: side.grow(30)
         radius: Theme.radius
-        color: active ? Theme.selection : ema.containsMouse || drop.containsDrag ? Theme.hover : "transparent"
+        color: Theme.milSpec ? "transparent" : fill
         opacity: beingMoved ? 0.35 : 1
-        border.width: drop.containsDrag ? 2 : 0
+        border.width: Theme.milSpec ? 0 : edge
         border.color: Theme.dropTarget
 
+        MilHighlight {
+            fill: e.fill
+            stroke: Theme.dropTarget
+            strokeWidth: e.edge
+        }
         Glyph {
             id: eg
             x: 12

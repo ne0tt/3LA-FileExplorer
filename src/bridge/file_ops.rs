@@ -180,7 +180,7 @@ use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 
 use crate::crypt::{self, CryptError};
-use crate::{archive, fsutil, smb, smb_io};
+use crate::{appimage, archive, fsutil, smb, smb_io};
 use age::secrecy::SecretString;
 use qobject::Choice;
 
@@ -534,7 +534,7 @@ impl qobject::FileOps {
     pub fn archive_stem(&self, path: &QString) -> QString {
         let p = PathBuf::from(path.to_string());
         let name = p.file_name().unwrap_or_default().to_string_lossy();
-        QString::from(archive::stem(&name).unwrap_or_default())
+        QString::from(archive::stem(&name).or_else(|| appimage::stem(&name)).unwrap_or_default())
     }
 
     pub fn cancel(mut self: Pin<&mut Self>) {
@@ -1495,28 +1495,46 @@ impl Worker {
     /// cancelled extraction never leaves partial files among the user's.
     fn extract_one(&mut self, archive: &Path, size: u64) {
         let name = archive.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let stem = archive::stem(&name).unwrap_or(&name).to_owned();
+        let stem = archive::stem(&name).or_else(|| appimage::stem(&name)).unwrap_or(&name).to_owned();
         let dest = archive.parent().unwrap_or(Path::new("/"));
         let tmp = dest.join(format!(".{stem}.3la-extract-{}", std::process::id()));
         if let Err(e) = fs::create_dir(&tmp) {
             return self.fail(&tmp, e);
         }
-        // A fixed passphrase makes encrypted archives fail at once instead of
-        // bsdtar retrying its (unanswerable) prompt many times.
-        let args: Vec<OsString> = vec![
-            "--passphrase".into(),
-            "\u{1}".into(),
-            "-xvf".into(),
-            archive.into(),
-            "-C".into(),
-            tmp.clone().into(),
-        ];
-        match self.run_bsdtar(&args, size) {
+        let res = if appimage::stem(&name).is_some() {
+            self.extract_appimage(archive, &tmp, size)
+        } else {
+            // A fixed passphrase makes encrypted archives fail at once instead of
+            // bsdtar retrying its (unanswerable) prompt many times.
+            let args: Vec<OsString> = vec![
+                "--passphrase".into(),
+                "\u{1}".into(),
+                "-xvf".into(),
+                archive.into(),
+                "-C".into(),
+                tmp.clone().into(),
+            ];
+            self.run_bsdtar(&args, size)
+        };
+        match res {
             Ok(()) => self.settle(&tmp, dest, &stem),
             Err(e) if !e.is_empty() => self.error(format!("{}: {e}", archive.display())),
             Err(_) => {}
         }
         let _ = remove_any(&tmp);
+    }
+
+    /// Unpacks an AppImage's squashfs in-process; progress maps its
+    /// uncompressed bytes onto the file's `span`. Err("") means cancelled.
+    fn extract_appimage(&mut self, src: &Path, tmp: &Path, span: u64) -> Result<(), String> {
+        let base = self.done_bytes;
+        appimage::extract(src, tmp, |entry, done, total| {
+            if total > 0 {
+                self.done_bytes = base + (span as f64 * done as f64 / total as f64) as u64;
+            }
+            self.report(entry, false);
+            !self.cancelled()
+        })
     }
 
     /// Moves extracted content from `tmp` into `dest`. A lone top-level entry

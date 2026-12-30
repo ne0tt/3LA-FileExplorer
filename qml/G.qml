@@ -60,4 +60,6 @@ QtObject {
     readonly property string pencil: rename
     readonly property string lock: "\u{F033E}"
     readonly property string unlock: "\u{F033F}"
+    readonly property string pin: "\u{F0403}"
+    readonly property string unpin: "\u{F0404}"
 }

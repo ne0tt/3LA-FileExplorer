@@ -71,6 +71,7 @@ ApplicationWindow {
         property string columnWidths: "{}"
         property string dateFormat: "%d/%m/%Y %H:%M"
         property string placeOrder: "[]"
+        property string hiddenPlaces: "[]"
         property string followMode: "off"     // "off" or "any"; a picked shell isn't kept
 
         onDateFormatChanged: win.applyDateFormat()
@@ -320,6 +321,9 @@ ApplicationWindow {
     Connections {
         target: Sys
         function onLaunchFailed(message) { win.reportError(message) }
+        function onAppImageIntegrated(path, error) {
+            win.toast(error || "Added " + Sys.basename(path) + " to the launcher")
+        }
     }
 
     Connections {
@@ -458,6 +462,24 @@ ApplicationWindow {
         })
     }
 
+    // Downloaded AppImages lack the execute bit; ask before granting it.
+    function confirmRunAppImages(paths) {
+        confirmDlg.ask({
+            header: "RUN APPIMAGE",
+            tag: "UNVERIFIED BINARY",
+            title: paths.length === 1 ? "Make this AppImage executable and run it?" : "Make " + paths.length + " AppImages executable and run them?",
+            subject: paths.length === 1 ? Sys.basename(paths[0]) : "",
+            message: "Only run AppImages from sources you trust.",
+            acceptText: "Make Executable & Run",
+            defaultAccept: false,
+            onAccept: () => {
+                const err = Sys.makeExecutable(paths)
+                if (err) return toast(err)
+                for (const p of paths) reportError(Sys.runAppImage(p))
+            }
+        })
+    }
+
     function decryptPaths(paths, error) {
         passwordDlg.ask({
             encrypting: false,
@@ -540,12 +562,28 @@ ApplicationWindow {
             if (request === "link") {
                 win.linkShell(pid, label)
                 win.toast("Linked to " + label)
+                ownFlash.phase = 6
+                ownFlash.restart()
             } else if (request === "unlink" && win.followMode === "shell" && pid === win.followPid) {
                 win.toast("Unlinked from " + win.followLabel)
                 win.setFollow("off")
             } else if (request === "view") {
                 win.setView(view)
             }
+        }
+    }
+
+    // `3LA-FE --link` blinks this window's border three times, as the follow
+    // picker does the terminal's, so the shell can see which explorer it got.
+    Timer {
+        id: ownFlash
+        property int phase: 0
+        interval: 450
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            Sys.flashOwnWindow(phase % 2 === 0)
+            if (--phase <= 0) stop()
         }
     }
 
@@ -992,6 +1030,7 @@ ApplicationWindow {
             onDropRequested: (d, p) => win.pane.handleDrop(d, p)
             placeOrder: { try { return JSON.parse(appPrefs.placeOrder) } catch (e) { return [] } }
             onPlaceOrderEdited: order => appPrefs.placeOrder = JSON.stringify(order)
+            hiddenPlaces: { try { return JSON.parse(appPrefs.hiddenPlaces) } catch (e) { return [] } }
         }
 
         ColumnLayout {
@@ -1125,6 +1164,7 @@ ApplicationWindow {
                         onPreviewRequested: p => win.dialog("PreviewDialog").show(win.pane, p)
                         onTransferRequested: (move, paths, target) => win.transfer(move, paths, target)
                         onDecryptRequested: paths => win.decryptPaths(paths)
+                        onAppImagesNeedExec: paths => win.confirmRunAppImages(paths)
                         onLockedFolderOpened: p => win.decryptPaths([p])
                         onAuthRequired: (uri, host, message) => win.dialog("NetworkAuthDialog").ask(uri, host, message, () => navigate(uri))
                     }
@@ -1198,6 +1238,8 @@ ApplicationWindow {
         // Every selected item is encrypted (.age file or locked folder) / none is.
         property bool allSealed: false
         property bool noneSealed: false
+        // Sys.appImage of a lone selected AppImage ({exec, integrated}), else null.
+        property var appImage: null
 
         function show() {
             paths = win.sel()
@@ -1213,11 +1255,13 @@ ApplicationWindow {
             const sealed = paths.map(p => win.isDirPath(p) ? FileOps.isLocked(p) : /\.age$/i.test(p))
             allSealed = sealed.every(x => x)
             noneSealed = sealed.every(x => !x)
+            appImage = single && !allDirs && !win.inTrash && /\.appimage$/i.test(paths[0])
+                ? JSON.parse(Sys.appImage(paths[0]) || "null") : null
             popup()
         }
 
         TMenuItem {
-            text: itemMenu.allDirs ? "Open" : (itemMenu.apps.length ? "Open With \"" + itemMenu.apps[0].name + "\"" : "Open")
+            text: itemMenu.allDirs ? "Open" : itemMenu.appImage ? "Run" : (itemMenu.apps.length ? "Open With \"" + itemMenu.apps[0].name + "\"" : "Open")
             icon.name: G.folderOpen
             visible: !win.inTrash
             onTriggered: win.pane.activatePaths(itemMenu.paths)
@@ -1277,6 +1321,22 @@ ApplicationWindow {
             icon.name: G.extractFolder
             visible: itemMenu.stems.length > 0 && !win.readOnly
             onTriggered: FileOps.extractToFolder(itemMenu.paths)
+        }
+        TMenuItem {
+            text: "Make Executable"
+            icon.name: G.cog
+            visible: !!itemMenu.appImage && !itemMenu.appImage.exec && !win.readOnly
+            onTriggered: win.reportError(Sys.makeExecutable(itemMenu.paths))
+        }
+        TMenuItem {
+            text: itemMenu.appImage?.integrated ? "Remove from Launcher" : "Add to Launcher"
+            icon.name: itemMenu.appImage?.integrated ? G.unpin : G.pin
+            visible: !!itemMenu.appImage
+            onTriggered: {
+                const p = itemMenu.paths[0]
+                if (!itemMenu.appImage.integrated) return Sys.integrateAppImage(p)
+                win.toast(Sys.unintegrateAppImage(p) || "Removed " + Sys.basename(p) + " from the launcher")
+            }
         }
         TMenuItem {
             text: "Compress…"
@@ -1422,6 +1482,10 @@ ApplicationWindow {
             onTriggered: win.moveBookmarkWithinSection(sideMenu.item, 1) }
         TMenuItem { text: "Remove Bookmark"; icon.name: G.del; visible: (sideMenu.kind === "bookmark" || sideMenu.kind === "share"); onTriggered: Sys.removeBookmark(sideMenu.item.path) }
         TMenuItem { text: "Add Bookmark"; icon.name: G.bookmark; visible: sideMenu.kind === "folder"; onTriggered: Sys.addBookmark(sideMenu.target) }
+        TMenuItem { text: "Remove from Sidebar"; icon.name: G.close; visible: sideMenu.kind === "place" && sideMenu.item.path !== Sys.homePath
+            onTriggered: appPrefs.hiddenPlaces = JSON.stringify(sidebar.hiddenPlaces.concat([sideMenu.item.path])) }
+        TMenuItem { text: "Restore Removed Places"; icon.name: G.eye; visible: sideMenu.kind === "place" && sidebar.hiddenPlaces.length > 0
+            onTriggered: appPrefs.hiddenPlaces = "[]" }
         TMenuSeparator {}
         TMenuItem { text: "Properties…"; icon.name: G.info; enabled: sideMenu.target !== "" && sideMenu.target.indexOf("://") < 0; onTriggered: win.showProperties([sideMenu.target]) }
         TMenuSeparator { visible: sideMenu.item.trash === true }

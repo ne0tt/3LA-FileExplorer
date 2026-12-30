@@ -1,4 +1,5 @@
 mod apps;
+mod appimage;
 mod archive;
 mod bridge;
 mod crypt;

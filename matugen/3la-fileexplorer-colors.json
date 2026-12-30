@@ -36,7 +36,7 @@
   "inverse_on_surface": "{{colors.inverse_on_surface.default.hex}}",
   "scrim": "{{colors.scrim.default.hex}}",
   "shadow": "{{colors.shadow.default.hex}}",
-  "main": "{{colors.secondary_container.default.hex | lighten: -5.0 }}",
+  "main": "{{colors.secondary_container.default.hex | lighten: -8.0 }}",
   "accent": "{{colors.accent_source.default.hex}}",
   "accent2": "{{colors.accent2_source.default.hex}}"
 }

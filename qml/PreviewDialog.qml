@@ -3,17 +3,20 @@ import QtQuick.Controls
 import QtMultimedia
 import ThreeLA.FileExplorer
 
-// Space-bar quick look for pictures, videos and PDFs, framed like the dialogs.
+// Space-bar quick look for pictures, videos, audio and PDFs, framed like the dialogs.
 // Left/Right step through the folder's other previewable files; PDF pages
 // scroll vertically (Page Up/Down) and render through Qt's PDF image plugin.
 Popup {
     id: d
 
-    property var items: []          // [{ path, name, video, pdf }]
+    property var items: []          // [{ path, name, video, audio, pdf }]
     property int index: -1
     readonly property var current: index >= 0 && index < items.length ? items[index] : null
     readonly property bool isVideo: !!current && current.video
+    readonly property bool isAudio: !!current && current.audio
     readonly property bool isPdf: !!current && current.pdf
+    readonly property bool isMedia: isVideo || isAudio
+    readonly property bool isPicture: !!current && !isMedia && !isPdf
 
     function show(pane, path) {
         // One call for the whole list instead of three per row.
@@ -36,7 +39,7 @@ Popup {
 
     onOpened: {
         scope.forceActiveFocus()
-        if (isVideo) player.play()
+        if (isMedia) player.play()
     }
     // Release the decoded picture (and every cached GIF frame) and the
     // player's media while hidden.
@@ -61,7 +64,7 @@ Popup {
     background: MilCard {
         id: card
         header: "PREVIEW"
-        tag: d.isVideo ? "VIDEO" : d.isPdf ? "PDF" : "IMAGE"
+        tag: d.isVideo ? "VIDEO" : d.isAudio ? "AUDIO" : d.isPdf ? "PDF" : "IMAGE"
     }
 
     contentItem: FocusScope {
@@ -71,7 +74,7 @@ Popup {
         Keys.onPressed: event => {
             switch (event.key) {
             case Qt.Key_Space:
-                if (d.isVideo)
+                if (d.isMedia)
                     player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play()
                 else
                     d.close()
@@ -148,14 +151,14 @@ Popup {
             anchors.topMargin: card.headerHeight + 40
             anchors.leftMargin: 18
             anchors.rightMargin: 18
-            anchors.bottomMargin: d.isVideo ? 64 : 18
+            anchors.bottomMargin: d.isMedia ? 64 : 18
             clip: true
 
             AnimatedImage {
                 id: picture
                 anchors.fill: parent
-                visible: !d.isVideo && !d.isPdf
-                source: d.current && !d.isVideo && !d.isPdf ? Sys.toUri(d.current.path) : ""
+                visible: d.isPicture
+                source: d.isPicture ? Sys.toUri(d.current.path) : ""
                 // Never upscale small pictures past their own size.
                 fillMode: implicitWidth <= stage.width && implicitHeight <= stage.height ? Image.Pad : Image.PreserveAspectFit
                 asynchronous: true
@@ -167,7 +170,7 @@ Popup {
             }
             TText {
                 anchors.centerIn: parent
-                visible: (!d.isVideo && !d.isPdf && picture.status === Image.Error) || (d.isPdf && pdfProbe.status === Image.Error)
+                visible: (d.isPicture && picture.status === Image.Error) || (d.isPdf && pdfProbe.status === Image.Error)
                 text: d.isPdf ? "Cannot display this PDF" : "Cannot display this image"
                 color: Theme.danger
             }
@@ -233,21 +236,69 @@ Popup {
                 anchors.fill: parent
                 visible: d.isVideo
             }
+
+            // Audio has no picture: a note glyph and the track's tags.
+            Column {
+                anchors.centerIn: parent
+                width: parent.width
+                visible: d.isAudio
+                spacing: 8
+
+                // Ogg/Opus keep their tags on the stream, not the container.
+                readonly property var meta: player.metaData
+                readonly property var trackMeta: player.audioTracks[Math.max(0, player.activeAudioTrack)]
+                function tag(key) {
+                    return meta.stringValue(key) || (trackMeta ? trackMeta.stringValue(key) : "")
+                }
+                readonly property string title: tag(MediaMetaData.Title)
+                readonly property string artist: tag(MediaMetaData.ContributingArtist) || tag(MediaMetaData.AlbumArtist)
+                readonly property string album: tag(MediaMetaData.AlbumTitle)
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "\u{F001}"
+                    color: Theme.primary
+                    font.family: Theme.glyphFamily
+                    font.pixelSize: Math.min(160, stage.height / 3)
+                }
+                TText {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideMiddle
+                    text: parent.title || (d.current ? d.current.name : "")
+                    font.bold: true
+                }
+                TText {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    visible: text.length > 0
+                    text: [parent.artist, parent.album].filter(s => s).join(" — ")
+                    color: Theme.textDim
+                }
+                TText {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    visible: player.error !== MediaPlayer.NoError
+                    text: "Cannot play this file"
+                    color: Theme.danger
+                }
+            }
         }
 
         MediaPlayer {
             id: player
-            source: d.current && d.isVideo ? Sys.toUri(d.current.path) : ""
+            source: d.isMedia ? Sys.toUri(d.current.path) : ""
             videoOutput: video
             audioOutput: AudioOutput { id: audio }
-            // Start each video once its source is in place (stepping to it
+            // Start each video or track once its source is in place (stepping to it
             // with Left/Right changes the source after `current`).
             onSourceChanged: if (source.toString() !== "" && d.opened) play()
         }
 
-        // Video transport: play/pause, seek bar, time, mute.
+        // Media transport: play/pause, seek bar, time, mute.
         Row {
-            visible: d.isVideo
+            visible: d.isMedia
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom

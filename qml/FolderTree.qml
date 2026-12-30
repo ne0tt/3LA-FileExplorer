@@ -214,13 +214,21 @@ ListView {
         required property bool loading
         readonly property bool active: path === tree.currentPath
 
+        readonly property color fill: active ? Theme.selection : ma.containsMouse || drop.containsDrag ? Theme.hover : "transparent"
+        readonly property int edge: drop.containsDrag ? 2 : 0
+
         width: ListView.view.width
         height: tree.side.grow(26)
         radius: Theme.radius
-        color: active ? Theme.selection : ma.containsMouse || drop.containsDrag ? Theme.hover : "transparent"
-        border.width: drop.containsDrag ? 2 : 0
+        color: Theme.milSpec ? "transparent" : fill
+        border.width: Theme.milSpec ? 0 : edge
         border.color: Theme.dropTarget
 
+        MilHighlight {
+            fill: r.fill
+            stroke: Theme.dropTarget
+            strokeWidth: r.edge
+        }
         Glyph {
             id: chevron
             x: 4 + r.depth * 14

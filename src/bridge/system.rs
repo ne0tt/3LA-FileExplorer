@@ -30,6 +30,11 @@ pub mod qobject {
         #[cxx_name = "launchFailed"]
         fn launch_failed(self: Pin<&mut Sys>, message: QString);
 
+        /// integrateAppImage finished; `error` is empty on success.
+        #[qsignal]
+        #[cxx_name = "appImageIntegrated"]
+        fn app_image_integrated(self: Pin<&mut Sys>, path: QString, error: QString);
+
         #[qsignal]
         #[cxx_name = "infoReady"]
         fn info_ready(self: Pin<&mut Sys>, path: QString, json: QString);
@@ -99,6 +104,28 @@ pub mod qobject {
         #[cxx_name = "openTerminal"]
         fn open_terminal(self: &Sys, dir: &QString) -> QString;
 
+        /// "" if `path` isn't a type 2 AppImage, else JSON {exec, integrated}.
+        #[qinvokable]
+        #[cxx_name = "appImage"]
+        fn app_image(self: &Sys, path: &QString) -> QString;
+
+        #[qinvokable]
+        #[cxx_name = "runAppImage"]
+        fn run_app_image(self: &Sys, path: &QString) -> QString;
+
+        #[qinvokable]
+        #[cxx_name = "makeExecutable"]
+        fn make_executable(self: &Sys, paths: &QStringList) -> QString;
+
+        /// Adds a launcher entry off-thread; answered by appImageIntegrated.
+        #[qinvokable]
+        #[cxx_name = "integrateAppImage"]
+        fn integrate_app_image(self: &Sys, path: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "unintegrateAppImage"]
+        fn unintegrate_app_image(self: &Sys, path: &QString) -> QString;
+
         /// Lists interactive zsh sessions off-thread; answered by shellsReady.
         #[qinvokable]
         #[cxx_name = "requestShells"]
@@ -126,6 +153,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "flashWindow"]
         fn flash_window(self: &Sys, address: &QString, on: bool);
+
+        /// flashWindow for this explorer's own window.
+        #[qinvokable]
+        #[cxx_name = "flashOwnWindow"]
+        fn flash_own_window(self: &Sys, on: bool);
 
         #[qinvokable]
         #[cxx_name = "newWindow"]
@@ -336,6 +368,7 @@ use notify::{RecursiveMode, Watcher};
 use serde_json::json;
 
 use crate::apps;
+use crate::appimage;
 use crate::bridge::native::ffi as native;
 use crate::fsutil;
 use crate::icons;
@@ -857,6 +890,44 @@ impl qobject::Sys {
         err(apps::set_default(&mime.to_string(), &app_id.to_string()))
     }
 
+    pub fn app_image(&self, path: &QString) -> QString {
+        let p = PathBuf::from(path.to_string());
+        if !appimage::is_appimage(&p) {
+            return QString::default();
+        }
+        let exec = fs::metadata(&p).is_ok_and(|m| m.mode() & 0o111 != 0);
+        qs(json!({"exec": exec, "integrated": appimage::is_integrated(&p)}).to_string())
+    }
+
+    pub fn run_app_image(&self, path: &QString) -> QString {
+        let qt = self.qt_thread();
+        err(appimage::run(Path::new(&path.to_string()), move |msg| {
+            let _ = qt.queue(move |m| m.launch_failed(qs(msg)));
+        }))
+    }
+
+    pub fn make_executable(&self, paths: &QStringList) -> QString {
+        let errors: Vec<String> = list(paths)
+            .iter()
+            .filter_map(|p| appimage::make_executable(Path::new(p)).err().map(|e| format!("{p}: {e}")))
+            .take(5)
+            .collect();
+        qs(errors.join("\n"))
+    }
+
+    pub fn integrate_app_image(&self, path: &QString) {
+        let p = path.to_string();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let e = appimage::integrate(Path::new(&p)).err().unwrap_or_default();
+            let _ = qt.queue(move |m| m.app_image_integrated(qs(p), qs(e)));
+        });
+    }
+
+    pub fn unintegrate_app_image(&self, path: &QString) -> QString {
+        err(appimage::unintegrate(Path::new(&path.to_string())))
+    }
+
     pub fn open_terminal(&self, dir: &QString) -> QString {
         // $TERMINAL may carry arguments ("foot -a x").
         let term = apps::terminal();
@@ -899,6 +970,10 @@ impl qobject::Sys {
 
     pub fn flash_window(&self, address: &QString, on: bool) {
         terminals::flash_window(address.to_string(), on);
+    }
+
+    pub fn flash_own_window(&self, on: bool) {
+        terminals::flash_own_window(on);
     }
 
     pub fn new_window(&self, dir: &QString) {

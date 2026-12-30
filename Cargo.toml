@@ -22,6 +22,8 @@ libc = "0.2"
 age = "0.12"
 tar = "0.4"
 zeroize = "1"
+backhand = { version = "0.25", default-features = false, features = ["xz", "gzip", "zstd", "lz4"] }
+md-5 = "0.10"
 
 [build-dependencies]
 cxx-qt-build = "0.10"
