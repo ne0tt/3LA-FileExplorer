@@ -162,10 +162,11 @@ pub mod qobject {
 }
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::ffi::OsString;
+use std::ffi::{CString, OsString};
 use std::fs::{self, File, FileTimes, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -706,6 +707,13 @@ struct Worker {
     /// First `MAX_ERRORS` messages; `error_count` holds the real total.
     errors: Vec<String>,
     error_count: usize,
+    /// Errors that only concern a socket, FIFO or device: reported, but they
+    /// don't make the rest of the operation incomplete.
+    left_special: usize,
+    /// Copying on behalf of a move to another filesystem.
+    moving: bool,
+    /// The last move had its full copy and started removing the source.
+    committed: bool,
     /// Every top-level target written (fresh or replaced), for selection.
     created: Vec<PathBuf>,
     /// Top-level targets that did not exist before; safe to undo.
@@ -772,6 +780,9 @@ impl Worker {
             skipped: 0,
             errors: Vec::new(),
             error_count: 0,
+            left_special: 0,
+            moving: false,
+            committed: false,
             created: Vec::new(),
             fresh: Vec::new(),
             moved: Vec::new(),
@@ -803,9 +814,17 @@ impl Worker {
         }
     }
 
+    /// `fail` for the item being copied or moved.
+    fn fail_item(&mut self, src: &Path, e: io::Error) {
+        if e.kind() != io::ErrorKind::Interrupted && is_special(src) {
+            self.left_special += 1;
+        }
+        self.fail(src, e);
+    }
+
     /// Error + skip count; unchanged across an operation means nothing was left behind.
     fn losses(&self) -> (usize, usize) {
-        (self.error_count, self.skipped)
+        (self.error_count - self.left_special, self.skipped)
     }
 
     fn report(&mut self, current: &Path, force: bool) {
@@ -1079,7 +1098,7 @@ impl Worker {
             Ok(()) if op == Op::Link && self.losses() != before => None,
             Ok(()) => Some((target, is_new)),
             Err(e) => {
-                self.fail(src, e);
+                self.fail_item(src, e);
                 None
             }
         }
@@ -1093,15 +1112,16 @@ impl Worker {
             return ok.then_some(target);
         }
         let before = self.losses();
+        self.committed = false;
         let res = self.apply(op, src, &tmp);
         self.drain();
         let complete = match op {
-            // A move is done once the source is gone, whatever else happened.
-            Op::Move => fs::symlink_metadata(src).is_err(),
+            // Once the source is (even partly) gone, `tmp` is the only full copy.
+            Op::Move => self.committed || fs::symlink_metadata(src).is_err(),
             _ => res.is_ok() && !self.cancelled() && self.losses() == before,
         };
         if let Err(e) = res {
-            self.fail(src, e);
+            self.fail_item(src, e);
         }
         if !complete {
             let _ = remove_any(&tmp);
@@ -1241,13 +1261,17 @@ impl Worker {
                     return Ok(());
                 }
                 let before = self.losses();
-                self.copy_item(src, dst)?;
+                self.moving = true;
+                let res = self.copy_item(src, dst);
+                self.moving = false;
                 self.drain();
+                res?;
                 if self.cancelled() || self.losses() != before {
                     // Incomplete copy (errors or skipped items): keep the source.
                     return Ok(());
                 }
-                remove_any(src)
+                self.committed = true;
+                remove_moved(src)
             }
             Err(e) => Err(e),
         }
@@ -1287,9 +1311,11 @@ impl Worker {
             });
             self.buf = buf;
             res?;
+        } else if self.moving {
+            // Its app may be using it, and a recreated one would be dead.
+            return Err(io::Error::other("left in place (sockets, pipes and devices can't move between filesystems)"));
         } else {
-            self.skipped += 1;
-            self.error(format!("{}: special files are skipped", src.display()));
+            copy_special(dst, &meta)?;
         }
         self.done_items += 1;
         self.report(src, false);
@@ -2057,6 +2083,17 @@ fn copy_file(
     Ok(())
 }
 
+/// Recreates a socket, FIFO or device node, as `cp -a` does.
+fn copy_special(dst: &Path, meta: &fs::Metadata) -> io::Result<()> {
+    let path = CString::new(dst.as_os_str().as_bytes())?;
+    // SAFETY: `path` is a valid NUL-terminated string for the whole call.
+    if unsafe { libc::mknod(path.as_ptr(), meta.mode(), meta.rdev()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // mknod applies the umask.
+    best_effort(fs::set_permissions(dst, fs::Permissions::from_mode(meta.mode())))
+}
+
 /// Copies file contents, in-kernel via copy_file_range (reflinks / server-side
 /// copy where supported), falling back to a userspace buffer.
 fn pump(
@@ -2126,6 +2163,28 @@ fn remove_any(p: &Path) -> io::Result<()> {
     }
 }
 
+fn is_special(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok_and(|m| !(m.is_file() || m.is_dir() || m.is_symlink()))
+}
+
+/// Removes the source of a finished move, leaving sockets, FIFOs and devices
+/// (and the folders holding them) where they are.
+fn remove_moved(p: &Path) -> io::Result<()> {
+    if is_special(p) {
+        return Ok(());
+    }
+    if !fs::symlink_metadata(p)?.is_dir() {
+        return fs::remove_file(p);
+    }
+    for d in fs::read_dir(p)? {
+        remove_moved(&d?.path())?;
+    }
+    match fs::remove_dir(p) {
+        Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(()),
+        other => other,
+    }
+}
+
 /// (items, bytes) of a tree in one walk.
 fn tree_totals(p: &Path) -> (usize, u64) {
     let (mut n, mut b) = (0, 0);
@@ -2176,6 +2235,51 @@ mod tests {
 
         let p = partial_path(&root.join("a.txt"));
         assert!(p.file_name().unwrap().to_string_lossy().starts_with(".a.txt.3la-partial-"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn special_files_are_recreated() {
+        let root = std::env::temp_dir().join(format!("3la-special-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for (name, kind, mode) in [("a.sock", libc::S_IFSOCK, 0o777), ("a.fifo", libc::S_IFIFO, 0o622)] {
+            let src = &root.join(name);
+            let c = CString::new(src.as_os_str().as_bytes()).unwrap();
+            assert_eq!(unsafe { libc::mknod(c.as_ptr(), kind | 0o600, 0) }, 0);
+            fs::set_permissions(src, fs::Permissions::from_mode(mode)).unwrap();
+            let meta = fs::symlink_metadata(src).unwrap();
+            let dst = src.with_extension("copy");
+            copy_special(&dst, &meta).unwrap();
+            assert_eq!(fs::symlink_metadata(&dst).unwrap().mode(), meta.mode());
+            assert!(copy_special(&dst, &meta).is_err());
+            fs::remove_file(&dst).unwrap();
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn finished_moves_leave_special_files() {
+        let root = std::env::temp_dir().join(format!("3la-moved-{}", std::process::id()));
+        let src = root.join("src");
+        fs::create_dir_all(src.join("keep")).unwrap();
+        fs::create_dir_all(src.join("gone/deep")).unwrap();
+        fs::create_dir_all(root.join("outside")).unwrap();
+        for f in ["src/a", "src/keep/b", "src/gone/deep/c", "outside/d"] {
+            fs::write(root.join(f), "x").unwrap();
+        }
+        symlink(root.join("outside"), src.join("link")).unwrap();
+        let sock = src.join("keep/s.sock");
+        let c = CString::new(sock.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mknod(c.as_ptr(), libc::S_IFSOCK | 0o600, 0) }, 0);
+
+        remove_moved(&src).unwrap();
+        assert!(is_special(&sock));
+        assert_eq!(tree_totals(&src).0, 3);
+        assert!(root.join("outside/d").exists());
+
+        fs::remove_file(&sock).unwrap();
+        remove_moved(&src).unwrap();
+        assert!(!src.exists());
         fs::remove_dir_all(&root).unwrap();
     }
 }
