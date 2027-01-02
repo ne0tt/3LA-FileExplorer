@@ -34,6 +34,7 @@ Optional:
 | `libsecret` | saving SMB passwords in the keyring (`secret-tool`) |
 | `ffmpeg` | video thumbnails |
 | `qt6-webengine` | PDF preview (ships Qt's PDF image plugin) |
+| `udiskie` | unlocking and mounting drives as they are plugged in ([setup](#mounting-drives-automatically-udiskie)) |
 | `matugen` | live theming (a built-in dark palette is used otherwise) |
 
 Developed and tested on Arch Linux with Qt 6.12; other distributions should
@@ -139,7 +140,8 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
   Ctrl+E as in Thunar)
 - LUKS-encrypted drives: click a locked drive in the side pane to enter its
   password. Unmount locks it again; Eject also powers the drive off, and says
-  it is safe to remove only when every step worked
+  it is safe to remove only when every step worked. To be asked as soon as a
+  drive is plugged in, add [udiskie](#mounting-drives-automatically-udiskie)
 - Path bar that remembers deeper crumbs; Ctrl+L for an editable location with
   Tab completion
 - Filter the current folder (Ctrl+F), show hidden files (Ctrl+H), live
@@ -276,6 +278,44 @@ which go through the same clean quit) it drops the link and any pending
 crash or SIGKILL the next start restores any border left lit
 (`$XDG_RUNTIME_DIR/3la-lit-<pid>` records them), and a stale socket is
 reclaimed.
+
+## Mounting drives automatically (udiskie)
+
+3LA mounts and unlocks drives when you click them; it doesn't react to one
+being plugged in. [udiskie](https://github.com/coldfix/udiskie) can do that
+part: it asks for the password of an encrypted drive when it is connected,
+then mounts it. Both use udisks2, so they work side by side.
+
+Install `udiskie` and create `~/.config/udiskie/config.yml`. This example
+handles one encrypted drive and leaves all others for you to mount from 3LA:
+
+```yaml
+program_options:
+  automount: true
+  password_prompt: "builtin:gui"
+device_config:
+  - id_label: vault-luks   # the LUKS container
+    automount: true
+  - id_label: vault        # the filesystem inside it
+    automount: true
+  - automount: false       # everything else
+```
+
+Replace the labels with your own (`lsblk -o NAME,FSTYPE,LABEL`; unlock the
+drive first to see the inner one). To automount every drive, leave out
+`device_config`.
+
+Then start `udiskie` with your session, for example in `hyprland.conf`:
+
+```ini
+exec-once = udiskie
+```
+
+- A drive udiskie mounts shows as mounted in the side pane within 10 seconds,
+  or as soon as you switch to the 3LA window.
+- If you close udiskie's password prompt, the drive stays locked. Click it in
+  the side pane to unlock it there.
+- Unmount and Eject in 3LA work the same whichever program mounted the drive.
 
 ## Configuration files
 
