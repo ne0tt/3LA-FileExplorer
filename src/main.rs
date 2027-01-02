@@ -10,6 +10,7 @@ mod smb;
 mod smb_io;
 mod terminals;
 mod trashdir;
+mod udisks;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 

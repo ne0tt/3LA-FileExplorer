@@ -490,6 +490,61 @@ ApplicationWindow {
         })
     }
 
+    // --- drives --------------------------------------------------------------
+
+    property var unlockingItem: null
+    property bool unmounting: false
+
+    function unlockDevice(item, error) {
+        unlockingItem = item
+        passwordDlg.ask({
+            header: "UNLOCK DRIVE",
+            title: "Unlock",
+            subject: item.name,
+            note: "Enter the password for this encrypted drive.",
+            acceptText: "Unlock",
+            error: error || "",
+            onAccept: pw => {
+                toast("Unlocking " + item.name + "…")
+                Sys.unlock(item.device, pw)
+            }
+        })
+    }
+
+    // Tabs inside the drive go Home first so they aren't left on a dead path.
+    function unmountDevice(item, eject) {
+        if (unmounting) return
+        unmounting = true
+        const root = item.mountPoint || ""
+        for (let i = 0; root && i < tabRepeater.count; ++i) {
+            const t = tabRepeater.itemAt(i)
+            if (t.path === root || t.path.startsWith(root + "/")) t.navigate(Sys.homePath)
+        }
+        toast((eject ? "Ejecting " : "Unmounting ") + item.name + "… don't unplug it yet")
+        Sys.unmount(item.device || root, item.name, eject)
+    }
+
+    function driveError(title, detail) {
+        if (detail.startsWith("The drive disconnected")) title = "Drive disconnected"
+        errorDlg.ask({ header: "DRIVE", tag: "ATTENTION", danger: true, cancelText: "", title: title, message: "The system reported:", detail: detail, acceptText: "Close" })
+    }
+
+    Connections {
+        target: Sys
+        function onMountFinished(device, mountPoint, error) {
+            if (error) win.driveError("Couldn't open the drive", error)
+        }
+        function onUnlockRejected(device) {
+            if (win.unlockingItem && win.unlockingItem.device === device)
+                win.unlockDevice(win.unlockingItem, "Wrong password, try again")
+        }
+        function onUnmountFinished(message, error) {
+            win.unmounting = false
+            if (error) win.driveError("Not safe to remove yet", error)
+            else win.toast(message)
+        }
+    }
+
     function goTo(path) {
         if (pane && pane.navigate(path))
             focusPane()
@@ -1026,6 +1081,8 @@ ApplicationWindow {
             onNavigateRequested: p => win.goTo(p)
             onNewTabRequested: p => win.newTab(p)
             onNewWindowRequested: p => Sys.newWindow(p)
+            onUnlockRequested: item => win.unlockDevice(item)
+            onUnmountRequested: (item, eject) => win.unmountDevice(item, eject)
             onMenuRequested: (item, kind) => sideMenu.show(item, kind)
             onDropRequested: (d, p) => win.pane.handleDrop(d, p)
             placeOrder: { try { return JSON.parse(appPrefs.placeOrder) } catch (e) { return [] } }
@@ -1465,11 +1522,12 @@ ApplicationWindow {
             onTriggered: sideMenu.kind === "device" ? sidebar.openDevice(sideMenu.item, true) : win.newTab(sideMenu.target) }
         TMenuItem { text: "Open in New Window"; icon.name: G.openNew; enabled: sideMenu.target !== ""; onTriggered: Sys.newWindow(sideMenu.target) }
         TMenuSeparator {}
-        TMenuItem { text: "Mount"; icon.name: G.usb; visible: sideMenu.kind === "device" && !sideMenu.item.mounted; onTriggered: Sys.mount(sideMenu.item.device) }
+        TMenuItem { text: "Mount"; icon.name: G.usb; visible: sideMenu.kind === "device" && !sideMenu.item.mounted && !sideMenu.item.locked; onTriggered: Sys.mount(sideMenu.item.device) }
+        TMenuItem { text: "Unlock…"; icon.name: G.unlock; visible: sideMenu.kind === "device" && !!sideMenu.item.locked; onTriggered: sidebar.openDevice(sideMenu.item, false) }
         TMenuItem { text: "Unmount"; icon.name: G.eject; visible: (sideMenu.kind === "device" && sideMenu.item.mounted) || (sideMenu.kind === "network" && !sideMenu.item.browse)
-            onTriggered: Sys.unmount(sideMenu.kind === "network" ? sideMenu.item.mountPoint : sideMenu.item.device, false) }
+            onTriggered: win.unmountDevice(sideMenu.item, false) }
         TMenuItem { text: "Eject"; icon.name: G.eject; visible: sideMenu.kind === "device" && !!sideMenu.item.removable
-            onTriggered: Sys.unmount(sideMenu.item.device, true) }
+            onTriggered: win.unmountDevice(sideMenu.item, true) }
         TMenuItem { text: "Rename Bookmark…"; icon.name: G.rename; visible: (sideMenu.kind === "bookmark" || sideMenu.kind === "share")
             onTriggered: inputDlg.ask({
                 header: "RENAME", title: "Rename Place", label: sideMenu.item.path, placeholder: "Place name", text: sideMenu.item.name, acceptText: "Save",

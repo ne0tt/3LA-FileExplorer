@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import ThreeLA.FileExplorer
 
-// Password prompt for encrypting (password + confirmation, strength hint) and
-// decrypting. Fields are cleared whenever the dialog closes.
+// Password prompt for encrypting (password + confirmation, strength hint),
+// decrypting and unlocking drives. Fields are cleared whenever the dialog closes.
 MilDialog {
     id: d
 
@@ -12,6 +12,8 @@ MilDialog {
     property string titleText: ""
     property string subject: ""
     property string error: ""
+    property string note: ""
+    property string acceptText: ""
     property var acceptFn: null
 
     readonly property int minLength: 8
@@ -32,6 +34,10 @@ MilDialog {
         subject = opts.subject || ""
         acceptFn = opts.onAccept || null
         error = opts.error || ""
+        note = opts.note || (encrypting
+            ? "The originals are deleted once the encrypted copy is verified. Without this password the data cannot be recovered."
+            : "Enter the password used to encrypt it.")
+        acceptText = opts.acceptText || (encrypting ? "Encrypt" : "Decrypt")
         wipe()
         reveal.checked = false
         open()
@@ -66,9 +72,7 @@ MilDialog {
     MilText {
         Layout.fillWidth: true
         color: Theme.textFaint
-        text: d.encrypting
-            ? "The originals are deleted once the encrypted copy is verified. Without this password the data cannot be recovered."
-            : "Enter the password used to encrypt it."
+        text: d.note
     }
     MilField {
         id: pw
@@ -112,7 +116,7 @@ MilDialog {
         id: footer
         MilButton { text: "Cancel"; onClicked: d.close() }
         MilButton {
-            text: d.encrypting ? "Encrypt" : "Decrypt"
+            text: d.acceptText
             destructive: d.encrypting
             enabled: pw.text.length > 0
             onClicked: d.submit()

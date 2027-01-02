@@ -52,6 +52,15 @@ pub mod qobject {
         #[cxx_name = "mountFinished"]
         fn mount_finished(self: Pin<&mut Sys>, device: QString, mount_point: QString, error: QString);
 
+        #[qsignal]
+        #[cxx_name = "unlockRejected"]
+        fn unlock_rejected(self: Pin<&mut Sys>, device: QString);
+
+        /// Exactly one of `message` and `error` is set.
+        #[qsignal]
+        #[cxx_name = "unmountFinished"]
+        fn unmount_finished(self: Pin<&mut Sys>, message: QString, error: QString);
+
         /// A followed zsh changed directory (only in the window owning the socket).
         #[qsignal]
         #[cxx_name = "terminalCd"]
@@ -199,7 +208,10 @@ pub mod qobject {
         fn mount(self: Pin<&mut Sys>, device: &QString);
 
         #[qinvokable]
-        fn unmount(self: Pin<&mut Sys>, device: &QString, eject: bool);
+        fn unlock(self: Pin<&mut Sys>, device: &QString, password: &QString);
+
+        #[qinvokable]
+        fn unmount(self: Pin<&mut Sys>, device: &QString, name: &QString, eject: bool);
 
         #[qinvokable]
         fn normalize(self: &Sys, path: &QString) -> QString;
@@ -366,6 +378,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QString, QStringList};
 use notify::{RecursiveMode, Watcher};
 use serde_json::json;
+use zeroize::Zeroizing;
 
 use crate::apps;
 use crate::appimage;
@@ -375,6 +388,7 @@ use crate::icons;
 use crate::config;
 use crate::smb;
 use crate::terminals::{self, Request};
+use crate::udisks::{self, BlockDev, UnlockError};
 
 #[derive(Default)]
 pub struct SysRust {
@@ -578,40 +592,12 @@ fn places_json() -> String {
     serde_json::Value::Array(v).to_string()
 }
 
-#[derive(serde::Deserialize)]
-struct Lsblk {
-    blockdevices: Vec<BlockDev>,
-}
-
-#[derive(serde::Deserialize, Clone)]
-struct BlockDev {
-    path: String,
-    label: Option<String>,
-    size: Option<u64>,
-    fstype: Option<String>,
-    mountpoint: Option<String>,
-    #[serde(rename = "type")]
-    kind: String,
-    rm: Option<bool>,
-    hotplug: Option<bool>,
-    model: Option<String>,
-    #[serde(default)]
-    children: Vec<BlockDev>,
-}
-
 const SYSTEM_MOUNTS: &[&str] = &["/", "/boot", "/boot/efi", "/efi", "/home", "/var", "/usr", "/nix", "[SWAP]"];
 
 fn devices_json() -> String {
-    let out = Command::new("lsblk")
-        .args(["-J", "-b", "-o", "NAME,PATH,LABEL,SIZE,FSTYPE,MOUNTPOINT,TYPE,RM,HOTPLUG,MODEL"])
-        .output();
     let mut v = Vec::new();
-    if let Ok(out) = out {
-        if let Ok(parsed) = serde_json::from_slice::<Lsblk>(&out.stdout) {
-            for disk in &parsed.blockdevices {
-                collect_devices(disk, disk, &mut v);
-            }
-        }
+    for disk in udisks::disks().iter().filter(|d| !d.is_orphan()) {
+        collect_devices(disk, disk, &mut v);
     }
     // gvfs network/MTP mounts.
     let gvfs = PathBuf::from(format!("/run/user/{}/gvfs", unsafe { libc::getuid() }));
@@ -653,23 +639,30 @@ fn collect_devices(dev: &BlockDev, disk: &BlockDev, out: &mut Vec<serde_json::Va
         collect_devices(c, disk, out);
     }
     let Some(fstype) = dev.fstype.as_deref().filter(|f| !f.is_empty()) else { return };
-    if fstype == "swap" || fstype == "crypto_LUKS" || fstype == "LVM2_member" || fstype.ends_with("_member") {
+    if fstype == "swap" || fstype == "LVM2_member" || fstype.ends_with("_member") {
+        return;
+    }
+    // Once unlocked, the device inside is listed instead.
+    let locked = dev.is_luks();
+    if locked && !dev.children.is_empty() {
         return;
     }
     let mp = dev.mountpoint.clone().unwrap_or_default();
     if SYSTEM_MOUNTS.contains(&mp.as_str()) {
         return;
     }
-    let removable = disk.rm.unwrap_or(false) || disk.hotplug.unwrap_or(false);
+    let removable = disk.is_removable();
     let size = dev.size.unwrap_or(0);
     let name = dev
         .label
         .clone()
         .filter(|l| !l.is_empty())
         .unwrap_or_else(|| format!("{} Volume", fsutil::format_size(size)));
-    let glyph = if dev.kind == "rom" {
+    let glyph = if locked {
+        "\u{F033E}"
+    } else if dev.kind == "rom" {
         "\u{F05EE}"
-    } else if disk.rm.unwrap_or(false) || disk.hotplug.unwrap_or(false) {
+    } else if removable {
         "\u{F129E}"
     } else {
         "\u{F02CA}"
@@ -687,6 +680,7 @@ fn collect_devices(dev: &BlockDev, disk: &BlockDev, out: &mut Vec<serde_json::Va
         "fstype": fstype,
         "mountPoint": mp,
         "mounted": !mp.is_empty(),
+        "locked": locked,
         "removable": removable,
         "network": false,
         "glyph": glyph,
@@ -1083,18 +1077,9 @@ impl qobject::Sys {
         let dev = device.to_string();
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let out = Command::new("udisksctl").args(["mount", "-b", &dev]).output();
-            let (mp, e) = match out {
-                Ok(o) if o.status.success() => {
-                    let s = String::from_utf8_lossy(&o.stdout);
-                    let mp = s
-                        .rsplit_once(" at ")
-                        .map(|(_, p)| p.trim().trim_end_matches('.').to_string())
-                        .unwrap_or_default();
-                    (mp, String::new())
-                }
-                Ok(o) => (String::new(), String::from_utf8_lossy(&o.stderr).trim().to_string()),
-                Err(e) => (String::new(), e.to_string()),
+            let (mp, e) = match udisks::mount(&dev) {
+                Ok(mp) => (mp, String::new()),
+                Err(e) => (String::new(), e),
             };
             let j = devices_json();
             let _ = qt.queue(move |mut m| {
@@ -1104,30 +1089,47 @@ impl qobject::Sys {
         });
     }
 
-    pub fn unmount(self: Pin<&mut Self>, device: &QString, eject: bool) {
+    pub fn unlock(self: Pin<&mut Self>, device: &QString, password: &QString) {
         let dev = device.to_string();
+        let pw = Zeroizing::new(password.to_string());
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let mut e = String::new();
-            let res = if dev.starts_with("/dev/") {
-                Command::new("udisksctl").args(["unmount", "-b", &dev]).output()
-            } else {
-                Command::new("gio").args(["mount", "-u", &dev]).output()
-            };
-            match res {
-                Ok(o) if !o.status.success() => e = String::from_utf8_lossy(&o.stderr).trim().to_string(),
-                Err(x) => e = x.to_string(),
-                _ => {
-                    if eject && dev.starts_with("/dev/") {
-                        let disk = parent_disk(&dev);
-                        let _ = Command::new("udisksctl").args(["power-off", "-b", &disk]).output();
-                    }
-                }
-            }
+            let res = udisks::unlock_and_mount(&dev, &pw);
+            drop(pw);
             let j = devices_json();
             let _ = qt.queue(move |mut m| {
                 m.as_mut().set_devices_json(qs(j));
-                m.mount_finished(qs(&dev), QString::default(), qs(&e));
+                match res {
+                    Ok(mp) => m.mount_finished(qs(&dev), qs(&mp), QString::default()),
+                    Err(UnlockError::WrongPassword) => m.unlock_rejected(qs(&dev)),
+                    Err(UnlockError::Other(e)) => m.mount_finished(qs(&dev), QString::default(), qs(&e)),
+                }
+            });
+        });
+    }
+
+    pub fn unmount(self: Pin<&mut Self>, device: &QString, name: &QString, eject: bool) {
+        let dev = device.to_string();
+        let name = name.to_string();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let res = if dev.starts_with("/dev/") {
+                udisks::release(&dev, &name, eject)
+            } else {
+                match Command::new("gio").args(["mount", "-u", &dev]).output() {
+                    Ok(o) if o.status.success() => Ok(format!("{name} unmounted")),
+                    Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+                    Err(e) => Err(e.to_string()),
+                }
+            };
+            let (msg, e) = match res {
+                Ok(msg) => (msg, String::new()),
+                Err(e) => (String::new(), e),
+            };
+            let j = devices_json();
+            let _ = qt.queue(move |mut m| {
+                m.as_mut().set_devices_json(qs(j));
+                m.unmount_finished(qs(&msg), qs(&e));
             });
         });
     }
@@ -1581,20 +1583,6 @@ fn chmod_tree(p: &Path, mode: u32, is_root: bool, recursive: bool, errors: &mut 
     }
     if !early {
         chmod(errors);
-    }
-}
-
-fn parent_disk(dev: &str) -> String {
-    let out = Command::new("lsblk")
-        .args(["-no", "PKNAME", dev])
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-    if out.is_empty() {
-        dev.to_string()
-    } else {
-        format!("/dev/{out}")
     }
 }
 

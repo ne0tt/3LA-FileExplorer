@@ -43,6 +43,8 @@ Rectangle {
     signal menuRequested(var item, string kind)
     signal dropRequested(var drop, string path)
     signal placeOrderEdited(var order)
+    signal unlockRequested(var item)
+    signal unmountRequested(var item, bool eject)
 
     // The main view re-read `path`; the tree refreshes it if it is shown.
     function folderReloaded(path) {
@@ -121,7 +123,7 @@ Rectangle {
         }
         pendingMountDevice = d.device
         pendingNewTab = newTab
-        Sys.mount(d.device)
+        d.locked ? unlockRequested(d) : Sys.mount(d.device)
     }
 
     Connections {
@@ -334,7 +336,7 @@ Rectangle {
             glyphSize: 14
             glyphColor: Theme.textDim
             tip: e.kind === "network" ? "Unmount" : "Eject"
-            onClicked: Sys.unmount(e.kind === "network" ? e.item.mountPoint : e.item.device, e.kind === "device")
+            onClicked: side.unmountRequested(e.item, e.kind === "device")
         }
         DropArea {
             id: drop

@@ -19,7 +19,7 @@ with **JetBrainsMono Nerd Font** glyphs, and the whole UI follows your
 | Qt 6 (base, declarative, svg, multimedia) | `qt6-base qt6-declarative qt6-svg qt6-multimedia` | the UI, video preview |
 | C++ compiler | `base-devel` | the Qt glue in `cpp/` |
 | GIO | `glib2` | open with / default apps, gvfs mounts |
-| udisks2 | `udisks2` | mount / unmount / eject drives |
+| udisks2 | `udisks2` | unlock / mount / unmount / eject drives |
 | lsblk | `util-linux` | device list |
 | Nerd Font | `ttf-jetbrains-mono-nerd` | all icons and text |
 
@@ -137,6 +137,9 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
   unmount / eject via udisks and usage bars, network mounts, bookmarks) or a
   folder tree that follows the current folder (Preferences ▸ View, or Ctrl+B /
   Ctrl+E as in Thunar)
+- LUKS-encrypted drives: click a locked drive in the side pane to enter its
+  password. Unmount locks it again; Eject also powers the drive off, and says
+  it is safe to remove only when every step worked
 - Path bar that remembers deeper crumbs; Ctrl+L for an editable location with
   Tab completion
 - Filter the current folder (Ctrl+F), show hidden files (Ctrl+H), live
@@ -299,6 +302,7 @@ Everything lives in `~/.config/3la-fileexplorer/`:
 | `src/smb.rs` | SMB discovery, share listing, gvfs mounting, keyring credentials |
 | `src/terminals.rs` | follow-terminal socket, zsh session discovery (`/proc` + `hyprctl`) |
 | `src/trashdir.rs` | trash listing that avoids triggering automounts |
+| `src/udisks.rs` | drive listing (`lsblk`), LUKS unlock, mount, lock and power-off (`udisksctl`) |
 | `cpp/native.cpp` | clipboard formats, MIME database, theme-icon and thumbnail image providers |
 | `qml/` | the UI: `Main.qml`, `BrowserPane.qml`, views, side pane, `Mil*` dialog kit (MilSpec frames), `T*` themed controls |
 | `fonts/` | Chakra Petch, the dialog title font (embedded in the binary) |
@@ -310,7 +314,7 @@ Run the tests with `cargo test`.
 ## Roadmap
 
 Not implemented yet: split view, recursive search, bulk
-rename, custom actions, LUKS unlock, PDF thumbnails, tab drag-reorder.
+rename, custom actions, PDF thumbnails, tab drag-reorder.
 
 ## Credits
 
