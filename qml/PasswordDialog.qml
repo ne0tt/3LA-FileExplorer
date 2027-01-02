@@ -15,6 +15,8 @@ MilDialog {
     property string note: ""
     property string acceptText: ""
     property var acceptFn: null
+    // The accept button is the default even before a password is typed.
+    property bool defaultAccept: false
 
     readonly property int minLength: 8
     readonly property int strength: {
@@ -33,6 +35,7 @@ MilDialog {
         titleText = opts.title || ""
         subject = opts.subject || ""
         acceptFn = opts.onAccept || null
+        defaultAccept = opts.defaultAccept === true
         error = opts.error || ""
         note = opts.note || (encrypting
             ? "The originals are deleted once the encrypted copy is verified. Without this password the data cannot be recovered."
@@ -40,6 +43,7 @@ MilDialog {
         acceptText = opts.acceptText || (encrypting ? "Encrypt" : "Decrypt")
         wipe()
         reveal.checked = false
+        accept.selected = false // left over from a prompt that had it as default
         open()
         pw.forceActiveFocus()
     }
@@ -57,6 +61,7 @@ MilDialog {
             if (p !== pw2.text) { error = "The passwords don't match"; return }
         }
         const f = acceptFn
+        acceptFn = null // a repeated Enter must not submit again while closing
         close()
         if (f) f(p)
     }
@@ -116,9 +121,12 @@ MilDialog {
         id: footer
         MilButton { text: "Cancel"; onClicked: d.close() }
         MilButton {
+            id: accept
             text: d.acceptText
             destructive: d.encrypting
-            enabled: pw.text.length > 0
+            // A disabled button can't be the default (MilDialog.buttonList).
+            enabled: d.defaultAccept || pw.text.length > 0
+            opacity: pw.text.length > 0 ? 1 : 0.35
             onClicked: d.submit()
         }
     }

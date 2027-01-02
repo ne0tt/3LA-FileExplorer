@@ -66,8 +66,9 @@ pub mod qobject {
         #[cxx_name = "terminalCd"]
         fn terminal_cd(self: Pin<&mut Sys>, pid: i32, path: QString);
 
-        /// A zsh ran `3LA-FE`: request is "link", "unlink" or "view" (with
-        /// `view` 0 icons, 1 detailed list, 2 compact); `label` names the shell.
+        /// A command on the follow socket: request is "link", "unlink", "view" (with
+        /// `view` 0 icons, 1 detailed list, 2 compact) or "open"; `label` names the
+        /// shell, or is the folder to open.
         #[qsignal]
         #[cxx_name = "terminalRequest"]
         fn terminal_request(self: Pin<&mut Sys>, pid: i32, request: QString, view: i32, label: QString);
@@ -597,7 +598,7 @@ const SYSTEM_MOUNTS: &[&str] = &["/", "/boot", "/boot/efi", "/efi", "/home", "/v
 fn devices_json() -> String {
     let mut v = Vec::new();
     for disk in udisks::disks().iter().filter(|d| !d.is_orphan()) {
-        collect_devices(disk, disk, &mut v);
+        collect_devices(disk, disk, false, &mut v);
     }
     // gvfs network/MTP mounts.
     let gvfs = PathBuf::from(format!("/run/user/{}/gvfs", unsafe { libc::getuid() }));
@@ -634,9 +635,10 @@ fn gvfs_label(raw: &str) -> String {
     }
 }
 
-fn collect_devices(dev: &BlockDev, disk: &BlockDev, out: &mut Vec<serde_json::Value>) {
+/// `in_luks`: `dev` is the unlocked device inside a LUKS container.
+fn collect_devices(dev: &BlockDev, disk: &BlockDev, in_luks: bool, out: &mut Vec<serde_json::Value>) {
     for c in &dev.children {
-        collect_devices(c, disk, out);
+        collect_devices(c, disk, dev.is_luks(), out);
     }
     let Some(fstype) = dev.fstype.as_deref().filter(|f| !f.is_empty()) else { return };
     if fstype == "swap" || fstype == "LVM2_member" || fstype.ends_with("_member") {
@@ -681,6 +683,8 @@ fn collect_devices(dev: &BlockDev, disk: &BlockDev, out: &mut Vec<serde_json::Va
         "mountPoint": mp,
         "mounted": !mp.is_empty(),
         "locked": locked,
+        // Not for encrypted drives mounted by the system (fstab).
+        "lockable": in_luks && (mp.is_empty() || mp.starts_with("/run/media/")),
         "removable": removable,
         "network": false,
         "glyph": glyph,
@@ -784,6 +788,7 @@ impl qobject::Sys {
                             Request::Link => ("link", 0, terminals::shell_label(pid)),
                             Request::Unlink => ("unlink", 0, String::new()),
                             Request::View(v) => ("view", v, String::new()),
+                            Request::Open(dir) => ("open", 0, dir.to_string_lossy().into_owned()),
                         };
                         let _ = qt.queue(move |m| m.terminal_request(pid, qs(name), view, qs(label)));
                     },
@@ -1588,7 +1593,26 @@ fn chmod_tree(p: &Path, mode: u32, is_root: bool, recursive: bool, errors: &mut 
 
 #[cfg(test)]
 mod tests {
-    use super::gvfs_label;
+    use super::{collect_devices, gvfs_label, BlockDev};
+
+    #[test]
+    fn only_unlocked_drives_are_lockable() {
+        let lockable = |children: &str| {
+            let d: BlockDev = serde_json::from_str(&format!(
+                r#"{{"path":"/dev/sdz","type":"disk","tran":"usb","fstype":"crypto_LUKS","children":[{children}]}}"#
+            ))
+            .unwrap();
+            let mut v = Vec::new();
+            collect_devices(&d, &d, false, &mut v);
+            assert_eq!(v.len(), 1);
+            (v[0]["locked"] == true, v[0]["lockable"] == true)
+        };
+        let open = |mp: &str| lockable(&format!(r#"{{"path":"/dev/mapper/v","type":"crypt","fstype":"ext4","mountpoint":{mp}}}"#));
+        assert_eq!(lockable(""), (true, false));
+        assert_eq!(open("null"), (false, true));
+        assert_eq!(open(r#""/run/media/me/v""#), (false, true));
+        assert_eq!(open(r#""/srv/data""#), (false, false));
+    }
 
     #[test]
     fn gvfs_labels() {

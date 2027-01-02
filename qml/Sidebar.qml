@@ -245,7 +245,7 @@ Rectangle {
         TText {
             anchors.left: eg.right
             anchors.leftMargin: 10
-            anchors.right: ejectBtn.visible ? ejectBtn.left : parent.right
+            anchors.right: lockBtn.visible ? lockBtn.left : ejectBtn.visible ? ejectBtn.left : parent.right
             anchors.rightMargin: 6
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: usage.visible ? -3 : 0
@@ -260,7 +260,7 @@ Rectangle {
             visible: e.kind === "device" && e.item.mounted && e.item.usage >= 0
             anchors.left: eg.right
             anchors.leftMargin: 10
-            anchors.right: ejectBtn.visible ? ejectBtn.left : parent.right
+            anchors.right: lockBtn.visible ? lockBtn.left : ejectBtn.visible ? ejectBtn.left : parent.right
             anchors.rightMargin: 10
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 5
@@ -322,6 +322,21 @@ Rectangle {
                     side.navigateRequested(e.target)
                 }
             }
+        }
+        GlyphButton {
+            id: lockBtn
+            visible: e.kind === "device" && !!e.item.lockable
+            anchors.right: ejectBtn.visible ? ejectBtn.left : parent.right
+            anchors.rightMargin: ejectBtn.visible ? 0 : 4
+            anchors.verticalCenter: parent.verticalCenter
+            implicitHeight: 24
+            implicitWidth: 24
+            padding: 2
+            glyph: G.lock
+            glyphSize: 14
+            glyphColor: Theme.textDim
+            tip: "Lock (stays connected)"
+            onClicked: side.unmountRequested(e.item, false)
         }
         GlyphButton {
             id: ejectBtn

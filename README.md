@@ -135,13 +135,15 @@ same default accents. The role → UI mapping lives in `qml/Theme.qml`.
   views, with zoom
 - Tabs (middle-click a folder, crumb or place to open it in a new tab) and new windows
 - Side pane: shortcuts (places, removable and internal drives with mount /
-  unmount / eject via udisks and usage bars, network mounts, bookmarks) or a
+  unmount / lock / eject via udisks and usage bars, network mounts, bookmarks) or a
   folder tree that follows the current folder (Preferences ▸ View, or Ctrl+B /
   Ctrl+E as in Thunar)
 - LUKS-encrypted drives: click a locked drive in the side pane to enter its
-  password. Unmount locks it again; Eject also powers the drive off, and says
-  it is safe to remove only when every step worked. To be asked as soon as a
-  drive is plugged in, add [udiskie](#mounting-drives-automatically-udiskie)
+  password. Lock (button or right-click) unmounts and locks it but leaves it
+  connected, so it can be unlocked again without replugging; Eject also powers
+  the drive off, and says it is safe to remove only when every step worked. A
+  drive in use stays mounted, and the message names what is using it. To be
+  asked as soon as a drive is plugged in, add [udiskie](#mounting-drives-automatically-udiskie)
 - Path bar that remembers deeper crumbs; Ctrl+L for an editable location with
   Tab completion
 - Filter the current folder (Ctrl+F), show hidden files (Ctrl+H), live
@@ -257,8 +259,12 @@ Off / Any is remembered across restarts; a linked session is not.
 
 | Socket | Direction | Messages |
 |---|---|---|
-| `$XDG_RUNTIME_DIR/3la-fileexplorer.sock` | shell → explorer | the `chpwd` hook sends `<pid>\t<$PWD>`; `3LA-FE` sends `!link`, `!unlink` or `!view <0-2>` and reads back `ok` or a reason |
+| `$XDG_RUNTIME_DIR/3la-fileexplorer.sock` | shell / other programs → explorer | the `chpwd` hook sends `<pid>\t<$PWD>`; `3LA-FE` sends `!link`, `!unlink` or `!view <0-2>`, any program `!open <folder>`, and reads back `ok` or a reason |
 | `$XDG_RUNTIME_DIR/3la-shell-<pid>.sock` | explorer → shell | `<dir>\0`, the directory to change to |
+
+`!open` shows an existing folder (absolute path, one line) in the active tab, as
+if you had clicked it: Back returns, and a linked shell follows. While a dialog is
+open it only shows a toast. It never opens files.
 
 The border flash uses Hyprland's per-window `inactive_border_color`
 property (`hl.dsp.window.set_prop`); with the 3LA-MilSpec plugin the frame
@@ -315,7 +321,7 @@ exec-once = udiskie
   or as soon as you switch to the 3LA window.
 - If you close udiskie's password prompt, the drive stays locked. Click it in
   the side pane to unlock it there.
-- Unmount and Eject in 3LA work the same whichever program mounted the drive.
+- Lock, Unmount and Eject in 3LA work the same whichever program mounted the drive.
 
 ## Configuration files
 

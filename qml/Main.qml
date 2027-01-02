@@ -503,6 +503,7 @@ ApplicationWindow {
             subject: item.name,
             note: "Enter the password for this encrypted drive.",
             acceptText: "Unlock",
+            defaultAccept: true,
             error: error || "",
             onAccept: pw => {
                 toast("Unlocking " + item.name + "…")
@@ -511,16 +512,22 @@ ApplicationWindow {
         })
     }
 
+    // Title of the error if releasing the drive fails.
+    property string unmountFailed: ""
+
+    // Unmounts, locks an encrypted drive and, with `eject`, powers it off.
     // Tabs inside the drive go Home first so they aren't left on a dead path.
     function unmountDevice(item, eject) {
         if (unmounting) return
         unmounting = true
+        const lock = !eject && !!item.lockable
+        unmountFailed = lock ? "Couldn't lock the drive" : "Not safe to remove yet"
         const root = item.mountPoint || ""
         for (let i = 0; root && i < tabRepeater.count; ++i) {
             const t = tabRepeater.itemAt(i)
             if (t.path === root || t.path.startsWith(root + "/")) t.navigate(Sys.homePath)
         }
-        toast((eject ? "Ejecting " : "Unmounting ") + item.name + "… don't unplug it yet")
+        toast((eject ? "Ejecting " : lock ? "Locking " : "Unmounting ") + item.name + "… don't unplug it yet")
         Sys.unmount(item.device || root, item.name, eject)
     }
 
@@ -540,7 +547,7 @@ ApplicationWindow {
         }
         function onUnmountFinished(message, error) {
             win.unmounting = false
-            if (error) win.driveError("Not safe to remove yet", error)
+            if (error) win.driveError(win.unmountFailed, error)
             else win.toast(message)
         }
     }
@@ -612,7 +619,8 @@ ApplicationWindow {
             win.terminalPath = path
             if (win.pane && !win.busy() && path !== win.pane.path) win.goTo(path)
         }
-        // `3LA-FE` in a zsh; the socket has already checked unlink is for this shell.
+        // `3LA-FE` in a zsh, or "open" from another program; the socket has already
+        // checked that unlink is for this shell and that the folder to open exists.
         function onTerminalRequest(pid, request, view, label) {
             if (request === "link") {
                 win.linkShell(pid, label)
@@ -624,6 +632,9 @@ ApplicationWindow {
                 win.setFollow("off")
             } else if (request === "view") {
                 win.setView(view)
+            } else if (request === "open") {
+                if (win.busy()) win.toast("Close the open dialog first, then try again")
+                else win.goTo(label)
             }
         }
     }
@@ -1524,7 +1535,9 @@ ApplicationWindow {
         TMenuSeparator {}
         TMenuItem { text: "Mount"; icon.name: G.usb; visible: sideMenu.kind === "device" && !sideMenu.item.mounted && !sideMenu.item.locked; onTriggered: Sys.mount(sideMenu.item.device) }
         TMenuItem { text: "Unlock…"; icon.name: G.unlock; visible: sideMenu.kind === "device" && !!sideMenu.item.locked; onTriggered: sidebar.openDevice(sideMenu.item, false) }
-        TMenuItem { text: "Unmount"; icon.name: G.eject; visible: (sideMenu.kind === "device" && sideMenu.item.mounted) || (sideMenu.kind === "network" && !sideMenu.item.browse)
+        TMenuItem { text: "Lock"; icon.name: G.lock; visible: sideMenu.kind === "device" && !!sideMenu.item.lockable
+            onTriggered: win.unmountDevice(sideMenu.item, false) }
+        TMenuItem { text: "Unmount"; icon.name: G.eject; visible: (sideMenu.kind === "device" && sideMenu.item.mounted && !sideMenu.item.lockable) || (sideMenu.kind === "network" && !sideMenu.item.browse)
             onTriggered: win.unmountDevice(sideMenu.item, false) }
         TMenuItem { text: "Eject"; icon.name: G.eject; visible: sideMenu.kind === "device" && !!sideMenu.item.removable
             onTriggered: win.unmountDevice(sideMenu.item, true) }

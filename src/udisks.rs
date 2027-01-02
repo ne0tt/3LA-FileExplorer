@@ -1,7 +1,10 @@
 //! Block device listing (lsblk) and unlock / mount / eject through udisksctl.
 
+use std::fs;
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 use zeroize::Zeroizing;
 
@@ -109,7 +112,7 @@ fn connected(all: &[BlockDev], dev: &str, state: impl Fn(&str) -> Option<String>
 
 fn disk_state(disk: &str) -> Option<String> {
     let name = disk.strip_prefix("/dev/")?;
-    std::fs::read_to_string(format!("/sys/block/{name}/device/state")).ok()
+    fs::read_to_string(format!("/sys/block/{name}/device/state")).ok()
 }
 
 fn is_connected(dev: &str) -> bool {
@@ -205,6 +208,49 @@ pub fn unlock_and_mount(dev: &str, password: &Zeroizing<String>) -> Result<Strin
     mount(&clear).map_err(UnlockError::Other)
 }
 
+/// Names up to four processes that keep `mount` busy: working directory, root,
+/// program or open file on it. Other users' processes can't be seen.
+fn holders(mount: &Path) -> String {
+    let on_mount = |link: &Path| fs::read_link(link).is_ok_and(|t| t.starts_with(mount));
+    let mut found = Vec::new();
+    for p in fs::read_dir("/proc").into_iter().flatten().flatten().map(|e| e.path()) {
+        let Some(pid) = p.file_name().and_then(|n| n.to_str()).filter(|n| n.parse::<u32>().is_ok()) else { continue };
+        let mut fds = fs::read_dir(p.join("fd")).into_iter().flatten().flatten();
+        if ["cwd", "root", "exe"].iter().any(|l| on_mount(&p.join(l))) || fds.any(|f| on_mount(&f.path())) {
+            let name = fs::read_to_string(p.join("comm")).unwrap_or_default();
+            found.push(format!("{} ({pid})", name.trim()));
+        }
+    }
+    let more = if found.len() > 4 { ", ..." } else { "" };
+    found.truncate(4);
+    found.join(", ") + more
+}
+
+fn is_busy(error: &str) -> bool {
+    error.contains("DeviceBusy") || error.contains("target is busy")
+}
+
+/// Never forced. Retried once when busy: a tab or linked terminal may still be
+/// leaving the drive.
+fn unmount(dev: &str, mount: &str, name: &str, no_auth: bool) -> Result<(), String> {
+    let attempt = || check(udisksctl(&["unmount", "-b", dev], no_auth).output());
+    let res = match attempt() {
+        Err(e) if is_busy(&e) => {
+            std::thread::sleep(Duration::from_millis(600));
+            attempt()
+        }
+        res => res,
+    };
+    res.map_err(|e| {
+        if !is_busy(&e) {
+            return e;
+        }
+        let users = holders(Path::new(mount));
+        let users = if users.is_empty() { String::new() } else { format!("\nIn use by: {users}") };
+        format!("{name} is busy and still mounted. Close any files or terminals using it, then try again.{users}")
+    })
+}
+
 /// Unmounts `dev`, locks it if it is encrypted and, with `eject`, powers the
 /// drive off. Stops at the first failure. Returns the message to show.
 pub fn release(dev: &str, name: &str, eject: bool) -> Result<String, String> {
@@ -216,8 +262,8 @@ pub fn release(dev: &str, name: &str, eject: bool) -> Result<String, String> {
         return Err(DISCONNECTED.into());
     }
     let no_auth = needs_no_auth(&all, dev);
-    if node.mounted() {
-        check(udisksctl(&["unmount", "-b", dev], no_auth).output())?;
+    if let Some(mp) = node.mountpoint.as_deref().filter(|m| !m.is_empty()) {
+        unmount(dev, mp, name, no_auth)?;
     }
     let container = disk.container_of(dev);
     if let Some(c) = container {
@@ -311,6 +357,22 @@ mod tests {
         assert_eq!(used(encrypted(r#""/run/v""#)), ["/run/v"]);
         assert_eq!(used(encrypted("null")), ["/dev/sdz1 (unlocked)"]);
         assert!(used(disk(r#"{"path":"/dev/sdz","type":"disk","fstype":"crypto_LUKS"}"#)).is_empty());
+    }
+
+    #[test]
+    fn names_what_keeps_a_mount_busy() {
+        let dir = std::env::temp_dir().join(format!("3la-holders-{}", std::process::id()));
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        assert_eq!(holders(&dir), "");
+        let mut child = Command::new("sleep").arg("30").current_dir(dir.join("sub")).spawn().unwrap();
+        let found = holders(&dir);
+        // A name that only starts the same is another folder.
+        let other = holders(&dir.with_extension("x"));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, format!("sleep ({})", child.id()));
+        assert_eq!(other, "");
     }
 
     /// End-to-end against a throwaway LUKS image attached to a loop device:

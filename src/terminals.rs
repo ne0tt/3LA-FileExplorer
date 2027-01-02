@@ -386,22 +386,30 @@ fn parse_msg(msg: &str) -> Option<(i32, PathBuf)> {
     path.is_absolute().then(|| (pid, path.to_path_buf()))
 }
 
-/// What a shell's `3LA-FE` asks for.
+/// What a shell's `3LA-FE`, or another program (`Open`), asks for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
     Link,
     Unlink,
     View(i32),
+    /// Show this folder in the active tab.
+    Open(PathBuf),
 }
 
 fn parse_request(msg: &str) -> Option<Request> {
     match msg.strip_prefix('!')?.trim_end_matches('\n') {
         "link" => Some(Request::Link),
         "unlink" => Some(Request::Unlink),
-        v => match v.strip_prefix("view ")? {
-            m @ ("0" | "1" | "2") => m.parse().ok().map(Request::View),
-            _ => None,
-        },
+        v => {
+            if let Some(dir) = v.strip_prefix("open ") {
+                let ok = dir.starts_with('/') && !dir.contains('\n');
+                return ok.then(|| Request::Open(dir.into()));
+            }
+            match v.strip_prefix("view ")? {
+                m @ ("0" | "1" | "2") => m.parse().ok().map(Request::View),
+                _ => None,
+            }
+        }
     }
 }
 
@@ -433,6 +441,7 @@ pub fn serve(listener: UnixListener, on_cd: impl Fn(i32, String), on_request: im
                 Some(Request::Unlink) if LINKED.compare_exchange(cred.pid, 0, Ordering::Relaxed, Ordering::Relaxed).is_err() => {
                     "this shell isn't linked"
                 }
+                Some(Request::Open(dir)) if !dir.is_dir() => "not a folder",
                 Some(Request::Link) => {
                     LINKED.store(cred.pid, Ordering::Relaxed);
                     "ok"
@@ -532,6 +541,10 @@ mod tests {
         assert_eq!(parse_request("!view 2\n"), Some(Request::View(2)));
         assert_eq!(parse_request("!view 3\n"), None);
         assert_eq!(parse_request("!view -1\n"), None);
+        assert_eq!(parse_request("!open /a \"b\" 'c' \n"), Some(Request::Open("/a \"b\" 'c' ".into())));
+        assert_eq!(parse_request("!open relative\n"), None);
+        assert_eq!(parse_request("!open trash:///\n"), None);
+        assert_eq!(parse_request("!open /a\nb\n"), None);
         assert_eq!(parse_request("!rm -rf\n"), None);
         assert_eq!(parse_request("link\n"), None);
     }
